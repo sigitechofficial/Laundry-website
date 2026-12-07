@@ -119,9 +119,14 @@ export default function HelpCenterView() {
               titleB="a hand?"
               body="Our team is happy to help with orders, prices or anything else."
               actions={
-                <Button variant="white" href={ROUTES.contact}>
-                  Contact us
-                </Button>
+                <>
+                  <Button variant="white" href={ROUTES.support}>
+                    Report a problem
+                  </Button>
+                  <Button variant="white" href={ROUTES.contact}>
+                    Contact us
+                  </Button>
+                </>
               }
             />
           </div>

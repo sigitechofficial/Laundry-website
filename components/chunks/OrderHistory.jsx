@@ -3,6 +3,7 @@ import { DetailsSkeleton, OrderCardSkeleton } from "../ds/Skeleton";
 import EmptyState from "../ds/EmptyState";
 import { useStartBooking } from "../../utilities/useStartBooking";
 import React, { useState } from "react";
+import Link from "next/link";
 import Icon from "../ds/Icon";
 import { PurpleButton } from "../Buttons";
 import {
@@ -1020,6 +1021,15 @@ export default function OrderHistory() {
               onClick={onManageOrderModalOpen}
             />
           )}
+
+          {manageOrder?.orderId ? (
+            <Link
+              href={`/support?bookingId=${encodeURIComponent(manageOrder.orderId)}`}
+              className="block text-center text-theme-psGray underline underline-offset-4 hover:text-theme-blue"
+            >
+              Problem with this order? Report it
+            </Link>
+          ) : null}
         </div>
 
         {/* Order Details Section - Always visible below Manage Order button */}

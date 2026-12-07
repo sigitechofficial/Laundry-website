@@ -11,6 +11,7 @@ import { HeroChips, IconTile, LinkCard, PageHead } from "../ds/Blocks";
 import { Bone } from "../ds/Skeleton";
 import { FormAlert, FormCard, FormNote, FormRow, SelectField, TextAreaField, TextField } from "../ds/Form";
 import { Container } from "../ds/Layout";
+import { ROUTES } from "../ds/siteConfig";
 import { FAQ as HOME_FAQ } from "../home/content";
 import { useGetFAQsQuery, useGetSupportContactQuery } from "../../src/app/store/services/api";
 import { buildMailto, digitsOnly, validateMessage } from "./contactForm";
@@ -112,6 +113,7 @@ export default function ContactView() {
                 />
               ) : null}
               {email ? <LinkCard external href={`mailto:${email}`} icon="envelope" title="Email" body={email} /> : null}
+              <LinkCard href={ROUTES.support} icon="chat" title="Report a problem" body="Something wrong with an order? Get a ticket number." />
               {hours ? (
                 <div className={CARD}>
                   <IconTile name="clock" tone="tint" />

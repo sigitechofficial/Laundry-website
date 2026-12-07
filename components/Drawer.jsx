@@ -157,6 +157,7 @@ export default function CustomDrawer({
     { icon: "addressBook", text: "My addresses", href: "/profile?tab=my-addresses" },
     { icon: "bell", text: "Notifications", href: "/profile?tab=notifications" },
     { icon: "users", text: "Invite friends", href: "/profile?tab=invite-friend" },
+    { icon: "chat", text: "My tickets", href: "/support/tickets" },
     { icon: "headset", text: "Support", href: "/help-center" },
   ];
   // Signed-in users reach the site pages from here (the ☰ opens this menu

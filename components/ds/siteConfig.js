@@ -17,6 +17,7 @@ export const ROUTES = Object.freeze({
   blog: "/blog",
   contact: "/contact-us",
   helpCenter: "/help-center",
+  support: "/support",
   locations: "/locations",
   partner: "/become-partner",
   privacy: "/privacy-policy",

@@ -140,6 +140,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   const [destination, setDestination] = useState(null);
   const [agentPos, setAgentPos] = useState(null);
   const lastFollowAtRef = useRef(0);
+  const lastFitVanRef = useRef(null);
 
   const updateStatusBanner = useCallback(
     (nextActive, nextEnabled, nextLeg, nextStale, preserve) => {
@@ -212,6 +213,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
     const map = mapRef.current;
     if (!map || !window.google?.maps) return;
     lastFollowAtRef.current = Date.now();
+    lastFitVanRef.current = agentPos;
     if (agentPos && destination && distanceMeters(agentPos, destination) >= 120) {
       const bounds = new window.google.maps.LatLngBounds();
       bounds.extend(agentPos);
@@ -430,7 +432,10 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
 
   useEffect(() => {
     if (!agentPos || !followAgentRef.current || !mapRef.current) return;
-    if (Date.now() - lastFollowAtRef.current < FOLLOW_EVERY_MS) return;
+    // Just found, or somewhere else entirely: show it now, not at the next refit.
+    const seen = lastFitVanRef.current;
+    const jumped = !seen || distanceMeters(seen, agentPos) > 1500;
+    if (!jumped && Date.now() - lastFollowAtRef.current < FOLLOW_EVERY_MS) return;
     fitBounds();
   }, [agentPos, fitBounds]);
 

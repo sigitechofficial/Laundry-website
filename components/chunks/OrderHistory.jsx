@@ -35,6 +35,9 @@ import { bookingCurrencySymbol as bookingCurrencySymbolOf } from "../../utilitie
 import { orderServicePreferences } from "../../utilities/orderPreferences";
 import LiveTrackingAction from "../LiveTrackingAction";
 import OrderAfterActions from "../orders/OrderAfterActions";
+import PendingReviewPrompt from "../orders/PendingReviewPrompt";
+import OrderMoneyCards, { ContactSupport, OnHoldLink, PhotoViewer, PickupPhotos, RepairList } from "../orders/OrderMoneyCards";
+import { canChangeCard, cancelReasonText, orderCurrency, receiptMailto } from "../../utilities/orderCards";
 import { RecurringOrderCard } from "../recurring/RecurringParts";
 import LiveTrackingMap from "../LiveTrackingMap";
 
@@ -99,6 +102,10 @@ export default function OrderHistory() {
     orderId: "",
   });
   const [cancellationReason, setCancellationReason] = useState("");
+  const [cancellationDetails, setCancellationDetails] = React.useState("");
+  // a listed reason, or the customer's own words (as in the app)
+  const canConfirmCancel = Boolean(cancellationReason || cancellationDetails.trim());
+  const [proofPhotos, setProofPhotos] = React.useState(null); // { photos, index }
   const [isCheckingCancellation, setIsCheckingCancellation] = useState(false);
   const [showOrderDetails, setShowOrderDetails] = useState(false);
   const [isOrderItemsExpanded, setIsOrderItemsExpanded] = useState(true);
@@ -377,10 +384,10 @@ export default function OrderHistory() {
 
   // Handle confirm cancellation
   const handleConfirmCancellation = async () => {
-    if (!cancellationReason || !manageOrder?.orderId) {
+    if (!canConfirmCancel || !manageOrder?.orderId) {
       addToast({
         title: "Error",
-        description: "Please select a cancellation reason",
+        description: "Please select or enter a cancellation reason",
         color: "danger",
       });
       return;
@@ -391,7 +398,7 @@ export default function OrderHistory() {
       (reason) => reason.key === cancellationReason
     );
 
-    if (!selectedReason) {
+    if (cancellationReason && !selectedReason) {
       addToast({
         title: "Error",
         description: "Invalid cancellation reason",
@@ -411,8 +418,8 @@ export default function OrderHistory() {
     try {
       const result = await cancelBooking({
         bookingId: manageOrder.orderId,
-        reasonId: selectedReason.id,
-        reasonText: selectedReason.text,
+        reasonId: selectedReason?.id,
+        reasonText: cancelReasonText(selectedReason?.text, cancellationDetails),
         timeZone: serviceTimeZone || clientTimeZone,
       }).unwrap();
 
@@ -426,6 +433,7 @@ export default function OrderHistory() {
         // Close modal and reset state
         onCancelModalClose();
         setCancellationReason("");
+        setCancellationDetails("");
 
         // Refetch orders to update the list
         refetchOrders();
@@ -834,6 +842,13 @@ export default function OrderHistory() {
     const getPromotionLine = (lineType, itemId) =>
       itemId == null ? null : promotionLineByKey.get(`${lineType}:${itemId}`) || null;
 
+    const orderMoneyCurrency = { ...orderCurrency(bookingDtails?.data), symbol: bookingCurrencySymbol };
+    const extraTipAmount = Number(bookingDtails?.data?.extraTip?.extraTipAmount) || 0;
+    const receiptHref = receiptMailto(
+      bookingDtails?.data,
+      formatBillingLine(displayTotalOrderAmount)
+    );
+
     const groupedSelectedServices = selectedServices.reduce((acc, item) => {
       const serviceName = item?.service?.name || "Service";
       if (!acc[serviceName]) {
@@ -1002,6 +1017,7 @@ export default function OrderHistory() {
               {bookingDtails?.data?.driverInstruction}
             </p>
           </div>
+          <PickupPhotos urls={bookingDtails?.data?.collectionImages ?? bookingDtails?.data?.collectionImageUrls} />
           <div className="font-sf space-y-3">
             <p className="font-youth font-bold">Order frequency</p>
             <p className="text-sm font-medium font-sf">
@@ -1015,6 +1031,9 @@ export default function OrderHistory() {
             cancellationSummary={bookingDtails?.data?.cancellationSummary}
             noShowPolicy={bookingDtails?.data?.noShowPolicy}
             noShowSummary={bookingDtails?.data?.noShowSummary}
+            rescheduleSummary={bookingDtails?.data?.rescheduleSummary}
+            storagePolicy={bookingDtails?.data?.storagePolicy}
+            currencySymbol={bookingCurrencySymbol || "£"}
           />
 
           {!isOrderCancelled(bookingDtails?.data) && (
@@ -1025,6 +1044,8 @@ export default function OrderHistory() {
               onClick={onManageOrderModalOpen}
             />
           )}
+
+          <OnHoldLink onHold={bookingDtails?.data?.onHold} />
 
           <RecurringOrderCard
             order={bookingDtails?.data}
@@ -1047,6 +1068,7 @@ export default function OrderHistory() {
               Problem with this order? Report it
             </Link>
           ) : null}
+          <ContactSupport />
         </div>
 
         {/* Order Details Section - Always visible below Manage Order button */}
@@ -1136,6 +1158,7 @@ export default function OrderHistory() {
                           ) : null}
                         </div>
                       ) : null}
+                      <RepairList lines={items} />
 
                       <div className="space-y-2">
                         {items.map((item, index) => {
@@ -1311,6 +1334,7 @@ export default function OrderHistory() {
             </div>
           </div>
           <div className="font-sf space-y-3 pt-4 pb-3">
+            <OrderMoneyCards order={bookingDtails?.data} currency={orderMoneyCurrency} />
             <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
               <div className="flex justify-between items-center gap-4">
                 <p className="text-sm font-semibold">Laundry subtotal</p>
@@ -1534,6 +1558,13 @@ export default function OrderHistory() {
               </div>
             ) : null}
 
+            {extraTipAmount > 0 ? (
+              <div className="flex justify-between items-center gap-4 rounded-xl border border-gray-200 bg-white px-4 py-3">
+                <p className="text-sm text-theme-psGray">Extra tip (after delivery)</p>
+                <p className="text-sm font-semibold shrink-0">{formatBillingLine(extraTipAmount)}</p>
+              </div>
+            ) : null}
+
             {showInvoiceBreakdown ? (
               <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 space-y-2">
                 <div className="flex justify-between items-start gap-4">
@@ -1623,11 +1654,24 @@ export default function OrderHistory() {
                     bookingDtails?.data?.bookingPaymentId}
                 </p>
               )}
-              <div className="py-2">
-                <PurpleButton text="Send receipt to email" />
-              </div>
+              {canChangeCard(bookingDtails?.data) ? (
+                <Link
+                  href="/profile?tab=payment-methods"
+                  className="inline-block pb-2 text-sm font-semibold text-jdc-blue underline underline-offset-4"
+                >
+                  Update payment method
+                </Link>
+              ) : null}
             </div>
           )}
+          {receiptHref ? (
+            <a
+              href={receiptHref}
+              className="flex w-full items-center justify-center rounded-jdc-pill border border-jdc-line bg-white px-5 py-3 font-sf text-[15px] font-semibold text-jdc-navy no-underline hover:bg-jdc-paper"
+            >
+              Send receipt to email
+            </a>
+          ) : null}
           {/* Proof of Collection Section */}
           {getProofOfCollection().length > 0 && (
             <div className="space-y-1 font-sf pb-3 border-b">
@@ -1651,6 +1695,12 @@ export default function OrderHistory() {
                     return (
                       <div key={proof.id || index} className="space-y-2">
                         <div className="relative bg-gray-200 rounded-lg overflow-hidden aspect-square">
+                          <button
+                            type="button"
+                            aria-label={`Open photo ${index + 1}`}
+                            className="absolute inset-0 z-[1] cursor-zoom-in border-0 bg-transparent p-0"
+                            onClick={() => openProof(getProofOfCollection(), proof, "Proof of collection")}
+                          />
                           <img
                             src={imageUrl}
                             alt={`Proof of collection ${index + 1}`}
@@ -1706,6 +1756,12 @@ export default function OrderHistory() {
                     return (
                       <div key={proof.id || index} className="space-y-2">
                         <div className="relative bg-gray-200 rounded-lg overflow-hidden aspect-square">
+                          <button
+                            type="button"
+                            aria-label={`Open photo ${index + 1}`}
+                            className="absolute inset-0 z-[1] cursor-zoom-in border-0 bg-transparent p-0"
+                            onClick={() => openProof(getProofOfDelivery(), proof, "Proof of delivery")}
+                          />
                           <img
                             src={imageUrl}
                             alt={`Proof of delivery ${index + 1}`}
@@ -1740,6 +1796,15 @@ export default function OrderHistory() {
         </div>
       </>
     );
+  };
+
+  // Opens a proof photo large, with the others of the same handover beside it.
+  const openProof = (proofs, proof, label) => {
+    const shown = proofs.filter((p) => getImageUrl(p.imgUpload));
+    setProofPhotos({
+      photos: shown.map((p, i) => ({ src: getImageUrl(p.imgUpload), alt: `${label} ${i + 1}` })),
+      index: Math.max(0, shown.indexOf(proof)),
+    });
   };
 
   // Handle Schedule Again - pre-fill order data from current booking
@@ -2337,8 +2402,8 @@ export default function OrderHistory() {
             </button>
             <button
               onClick={handleConfirmCancellation}
-              disabled={!cancellationReason || isCancelling}
-              className={`w-full rounded-2xl h-12 font-youth text-sm flex items-center justify-center gap-2 ${cancellationReason && !isCancelling
+              disabled={!canConfirmCancel || isCancelling}
+              className={`w-full rounded-2xl h-12 font-youth text-sm flex items-center justify-center gap-2 ${canConfirmCancel && !isCancelling
                 ? "bg-red-500 text-white hover:bg-red-600"
                 : "bg-gray-300 text-gray-500 cursor-not-allowed"
                 } transition-colors`}
@@ -2404,6 +2469,18 @@ export default function OrderHistory() {
               )}
             </div>
 
+            <label className="block">
+              <span className="mb-1.5 block text-sm font-semibold text-gray-800">Additional details</span>
+              <textarea
+                value={cancellationDetails}
+                onChange={(e) => setCancellationDetails(e.target.value)}
+                maxLength={150}
+                rows={3}
+                placeholder="Tell us why you're cancelling…"
+                className="w-full resize-y rounded-xl border border-gray-300 bg-white px-3.5 py-3 text-[15px] outline-none focus:border-jdc-blue"
+              />
+            </label>
+
             {/* Cancellation fee preview for this order */}
             {bookingDtails?.data?.cancellationSummary ? (
               <CancellationSummaryCard
@@ -2438,6 +2515,14 @@ export default function OrderHistory() {
           </div>
         </div>
       </ReusableModal>
+
+      <PendingReviewPrompt onRate={(id) => handleSelectBooking({ id })} />
+      <PhotoViewer
+        photos={proofPhotos?.photos || []}
+        index={proofPhotos?.index ?? null}
+        onIndex={(index) => setProofPhotos((prev) => (prev ? { ...prev, index } : prev))}
+        onClose={() => setProofPhotos(null)}
+      />
 
       {/* Manage Order Modal */}
       <ReusableModal

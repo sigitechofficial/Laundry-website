@@ -39,6 +39,8 @@ import { cx } from "../../../../components/ds/cx";
 import Dialog from "../../../../components/ds/Dialog";
 import ServicesRequested from "../../../../components/booking/ServicesRequested";
 import DriverPhotosSummary from "../../../../components/booking/DriverPhotosSummary";
+import { getOutstandingFees } from "../../../../utilities/accountApi";
+import { parseFees } from "../../../../utilities/accountFormat";
 import { useFitsViewport } from "../../../../components/ds/useFitsViewport";
 import { useRouter } from "next/navigation";
 import BagsItemsWarningModal from "../../../../components/BagsItemsWarningModal";
@@ -187,6 +189,8 @@ export default function Payment() {
         code,
         laundryCartAmount: 0,
         zoneId: addressData?.data?.zoneId ?? addressData?.data?.zone?.id,
+        // a code for a service that is not in this order is turned away
+        serviceIds: (preferencesData || []).map((p) => Number(p?.serviceId)).filter((id) => id > 0),
       }).unwrap();
 
       if (String(response?.status) !== "1") {
@@ -363,6 +367,18 @@ export default function Payment() {
     page: "stripe",
   });
   const [paymentType, setPaymentType] = useState("card");
+  // Unpaid fees from earlier orders: added to this order's bill; they can also block cash.
+  const [unpaidFees, setUnpaidFees] = useState(null);
+  useEffect(() => {
+    let live = true;
+    getOutstandingFees()
+      .then(({ data }) => live && setUnpaidFees(parseFees(data)))
+      .catch(() => {}); // the server still adds them and still refuses cash
+    return () => {
+      live = false;
+    };
+  }, []);
+  const cashBlocked = Boolean(unpaidFees?.owed && unpaidFees.cashBlocked);
   const [isCashBooking, setIsCashBooking] = useState(false);
   // prototype checkout state (card popup, cash confirm, done, custom tip, charges info)
   const [cardComplete, setCardComplete] = useState(false);
@@ -894,9 +910,10 @@ export default function Payment() {
                           </button>
                           <button
                             type="button"
-                            className={cx("relative flex w-full cursor-pointer items-center gap-2.5 rounded-[14px] border-[1.5px] border-jdc-line px-3.5 py-2.5 text-left [transition:border-color_0.2s,box-shadow_0.2s] hover:border-[#C4D3EA] max-[720px]:flex-row max-[720px]:items-center max-[720px]:gap-[9px] max-[720px]:px-3 max-[720px]:py-2.5", paymentType === "cash" && "border-jdc-blue [box-shadow:0_0_0_2px_rgba(2,120,254,0.15)]")}
+                            className={cx("relative flex w-full cursor-pointer items-center gap-2.5 rounded-[14px] border-[1.5px] border-jdc-line px-3.5 py-2.5 text-left [transition:border-color_0.2s,box-shadow_0.2s] hover:border-[#C4D3EA] max-[720px]:flex-row max-[720px]:items-center max-[720px]:gap-[9px] max-[720px]:px-3 max-[720px]:py-2.5", paymentType === "cash" && "border-jdc-blue [box-shadow:0_0_0_2px_rgba(2,120,254,0.15)]", cashBlocked && "cursor-not-allowed opacity-50")}
                             data-pay="cash"
                             aria-pressed={paymentType === "cash" ? "true" : "false"}
+                            disabled={cashBlocked}
                             onClick={() => setPaymentType("cash")}
                           >
                             <span className={cx("flex h-[34px] w-[34px] flex-none items-center justify-center rounded-[10px] bg-jdc-paper text-[#8A93A6] [transition:background_0.2s,color_0.2s] [&_svg]:h-[18px] [&_svg]:w-[18px] max-[720px]:h-8 max-[720px]:w-8", paymentType === "cash" && "bg-jdc-blue-tint text-jdc-blue")}>
@@ -911,6 +928,11 @@ export default function Payment() {
                             </span>
                           </button>
                         </div>
+                        {cashBlocked ? (
+                          <p className="mx-0 mb-0 mt-2.5 text-[13px] leading-[1.45] text-jdc-muted">
+                            Cash is not available until your unpaid fees are paid. Please pay by card.
+                          </p>
+                        ) : null}
                         <button
                           type="button"
                           className={cx("mx-0 mb-0 mt-3.5 cursor-pointer border-0 bg-none p-0 text-[13.5px] font-bold text-jdc-navy underline underline-offset-[3px]", !(paymentType === "card" && cardSaved) && "hidden")}
@@ -1137,6 +1159,24 @@ export default function Payment() {
                           </p>
                         ) : null}
                       </div>
+
+                      {unpaidFees?.owed && !isRescheduleFlow ? (
+                        <div className="border-b border-jdc-line py-5">
+                          <p className="m-0 text-[14.5px] font-bold text-jdc-navy">Unpaid fees</p>
+                          <p className="m-0 mt-1 text-[14px] font-semibold text-[#C0392B]">{unpaidFees.totalText} from earlier orders</p>
+                          <ul className="m-0 mt-1.5 grid list-none gap-1 p-0 text-[13px] leading-[1.45] text-jdc-muted">
+                            {unpaidFees.items.map((f) => (
+                              <li key={f.id} className="flex justify-between gap-4">
+                                <span className="min-w-0 break-words">{f.reason || f.title}</span>
+                                <span className="flex-none font-medium text-jdc-text">{f.amountText}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          <p className="m-0 mt-1.5 text-[13px] leading-[1.45] text-jdc-muted">
+                            This will be added to this order&apos;s bill. Pay now stays the same.
+                          </p>
+                        </div>
+                      ) : null}
 
                       <div className={cx("border-b border-jdc-line py-5", "border-b-0 pb-1")}>
                         <div className="flex flex-col gap-3 border-0 p-0">

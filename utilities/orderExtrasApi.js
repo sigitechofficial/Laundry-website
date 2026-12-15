@@ -50,6 +50,8 @@ const id = (bookingId) => encodeURIComponent(bookingId);
 export const orderExtrasApi = {
   reviewEligibility: (bookingId) => call(`customer/bookings/${id(bookingId)}/reviewEligibility`),
   reviewReasonCodes: () => call("customer/reviewReasonCodes"),
+  /** { hasPending, count, latest: { bookingId, orderTrackId } }: finished orders not rated yet. */
+  pendingReviews: () => call("customer/pendingShopReviews?limit=5"),
   submitReview: (body) => call("customer/shopReviews", { method: "POST", json: body }),
   extraTip: (bookingId) => call(`customer/bookings/${id(bookingId)}/extra-tip`),
   addExtraTip: (bookingId, amount) => call(`customer/bookings/${id(bookingId)}/extra-tip`, { method: "POST", json: { amount } }),

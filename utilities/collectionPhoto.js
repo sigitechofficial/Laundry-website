@@ -45,3 +45,18 @@ export async function shrinkPhoto(file, maxSide = 1600, quality = 0.85) {
     return file;
   }
 }
+
+/**
+ * A photo of the spot is needed when nobody hands the bags over (same rule as the app);
+ * returns what to tell the customer, or null.
+ */
+export function driverPhotoNeeded({ collection, delivery, photoCount }) {
+  if (photoCount > 0) return null;
+  if (collection === "Collect from Outside") {
+    return "A photo is required for outside collection. Please add one so our driver can find your bags easily.";
+  }
+  if (delivery === "Leave at the door") {
+    return "A photo is required when we leave your order at the door. Please add one so our driver knows where to leave it.";
+  }
+  return null;
+}

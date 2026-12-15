@@ -397,6 +397,16 @@ function Profile() {
     return phoneNumber || "";
   })();
 
+  // orders, member since and status, as on the app's profile
+  const profile = data?.data;
+  const overview = profile?.registeredAt
+    ? [
+        ["Orders", String(profile.totalOrders ?? 0)],
+        ["Member since", new Date(profile.registeredAt).toLocaleDateString("en-GB", { month: "short", year: "numeric" })],
+        ["Status", profile.isActive ? "Active" : "Inactive"],
+      ]
+    : [];
+
   return (
     <PageShell header="solid" clientOnly>
       <div className="pt-10 px-jdc-gutter pb-20 max-[720px]:pt-5 max-[720px]:pb-12">
@@ -489,6 +499,17 @@ function Profile() {
                   Change photo
                 </label>
               </section>
+
+              {overview.length ? (
+                <dl className="m-0 mb-5 grid grid-cols-3 rounded-jdc-lg border border-jdc-line bg-jdc-white py-4" aria-label="Overview">
+                  {overview.map(([label, value]) => (
+                    <div key={label} className="border-l border-jdc-line px-3 text-center first:border-l-0">
+                      <dt className="text-[13px] text-jdc-muted">{label}</dt>
+                      <dd className="m-0 mt-0.5 text-[16px] font-bold text-jdc-navy">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
 
               <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-5 [align-items:start] max-[1080px]:grid-cols-[1fr]">
                 <section className="p-[26px] bg-jdc-white border border-jdc-line rounded-jdc-lg max-[720px]:p-[18px]" aria-labelledby="acc-details">

@@ -12,6 +12,8 @@ import { cx } from "../ds/cx";
 import { formatPrice } from "../../utilities/formatPrice";
 import { filterCategories } from "./pricingModel";
 import { usePricingData } from "./usePricingData";
+import EstimateAddOns from "./EstimateAddOns";
+import { addOnsForItem, lineTotal, setAddOn, trimAddOns } from "../../utilities/estimateAddons";
 import { IC, PricingFaq, SHIMMER, StatusCard, serviceHref } from "./PricingListView";
 
 /** + / - buttons of the item stepper (formerly .add and .stepper button). */
@@ -36,9 +38,17 @@ function useEstimate() {
           price: item.price ?? 0,
           serviceName: service.name,
           categoryName: category.name,
+          serviceId: service.id,
+          itemId: item.id,
+          addOns: trimAddOns(prev[key]?.addOns, qty),
         };
       return next;
     });
+
+  const setLineAddOn = (key, addOn, pieces) =>
+    setLines((prev) =>
+      prev[key] ? { ...prev, [key]: { ...prev[key], addOns: setAddOn(prev[key].addOns, addOn, pieces, prev[key].qty) } } : prev
+    );
 
   const remove = (key) =>
     setLines((prev) => {
@@ -49,14 +59,15 @@ function useEstimate() {
 
   const list = Object.values(lines);
   const count = list.reduce((n, l) => n + l.qty, 0);
-  const total = list.reduce((n, l) => n + l.qty * l.price, 0);
-  return { lines, list, count, total, change, remove, clear: () => setLines({}) };
+  const total = list.reduce((n, l) => n + lineTotal(l), 0);
+  return { lines, list, count, total, change, setLineAddOn, remove, clear: () => setLines({}) };
 }
 
 export default function PriceDetailView() {
   const params = useSearchParams();
-  const { services, currency, isLoading, isError, refetch } = usePricingData();
+  const { services, currency, addOns, isLoading, isError, refetch } = usePricingData();
   const estimate = useEstimate();
+  const [addOnsKey, setAddOnsKey] = useState(null); // estimate line whose add-ons are open
   const [query, setQuery] = useState("");
   const searchId = useId();
   const tabsRef = useRef(null);
@@ -83,6 +94,11 @@ export default function PriceDetailView() {
     [service, query]
   );
   const price = (v) => formatPrice(v, currency);
+  const offeredOn = (serviceId, itemId) => {
+    const owner = services.find((s) => s.id === serviceId);
+    return addOnsForItem(addOns, itemId, owner ? owner.categories.flatMap((c) => c.items.map((i) => i.id)) : []);
+  };
+  const addOnsLine = addOnsKey ? estimate.lines[addOnsKey] : null;
 
   return (
     <PageShell header="solid">
@@ -185,13 +201,26 @@ export default function PriceDetailView() {
                         ) : (
                           <ul className="list-none m-0 p-0 grid gap-2">
                             {cat.items.map((item) => {
-                              const qty = estimate.lines[`${service.id}:${item.id}`]?.qty ?? 0;
+                              const lineKey = `${service.id}:${item.id}`;
+                              const qty = estimate.lines[lineKey]?.qty ?? 0;
+                              const picked = Object.keys(estimate.lines[lineKey]?.addOns ?? {}).length;
                               return (
                                 <li key={item.id} className={cx(
                                     "flex items-center gap-4 min-h-[60px] pt-[10px] pr-3 pb-[10px] pl-[18px] border border-jdc-line rounded-[14px] bg-jdc-white [transition:border-color_0.15s] max-[720px]:p-[8px_8px_8px_14px] max-[720px]:gap-[10px]",
                                     qty > 0 && "border-jdc-blue"
                                   )}>
-                                  <span className="flex-1 min-w-0 text-[15.5px] font-semibold text-jdc-navy max-[720px]:text-[14.5px]">{item.name}</span>
+                                  <span className="flex-1 min-w-0 text-[15.5px] font-semibold text-jdc-navy max-[720px]:text-[14.5px]">
+                                    {item.name}
+                                    {qty > 0 && offeredOn(service.id, item.id).length ? (
+                                      <button
+                                        type="button"
+                                        className="mt-1 block cursor-pointer border-0 bg-transparent p-0 text-[13px] font-bold text-jdc-blue underline underline-offset-[3px]"
+                                        onClick={() => setAddOnsKey(lineKey)}
+                                      >
+                                        {picked ? `Edit add-ons (${picked})` : "Add add-ons"}
+                                      </button>
+                                    ) : null}
+                                  </span>
                                   <b className="flex-none text-[15px] text-jdc-navy whitespace-nowrap">{item.price !== null ? price(item.price) : (item.priceNote ?? "On request")}</b>
                                   {item.price !== null ? (
                                     <Stepper
@@ -240,8 +269,11 @@ export default function PriceDetailView() {
                                 <span className="flex-1 min-w-0">
                                   {l.qty} × {l.name}
                                   <small className="block text-[12px] text-jdc-muted">{l.serviceName}</small>
+                                  {Object.entries(l.addOns).map(([id, a]) => (
+                                    <small key={id} className="block text-[12px] text-jdc-muted">+ {a.qty} × {a.name}</small>
+                                  ))}
                                 </span>
-                                <b className="flex-none text-jdc-navy">{price(l.qty * l.price)}</b>
+                                <b className="flex-none text-jdc-navy">{price(lineTotal(l))}</b>
                                 <button
                                   type="button"
                                   className="flex-none w-6 h-6 inline-flex items-center justify-center [border:0] rounded-[50%] bg-jdc-mist text-jdc-muted cursor-pointer hover:bg-jdc-danger-tint hover:text-jdc-danger"
@@ -281,6 +313,13 @@ export default function PriceDetailView() {
       </section>
 
       <PricingFaq />
+      <EstimateAddOns
+        line={addOnsLine}
+        addOns={addOnsLine ? offeredOn(addOnsLine.serviceId, addOnsLine.itemId) : []}
+        price={price}
+        onSet={(addOn, pieces) => estimate.setLineAddOn(addOnsKey, addOn, pieces)}
+        onClose={() => setAddOnsKey(null)}
+      />
     </PageShell>
   );
 }

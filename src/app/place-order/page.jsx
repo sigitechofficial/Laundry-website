@@ -8,6 +8,7 @@ import ReusableModal from "../../../components/Modal";
 import DeliveryDateDialog from "../../../components/booking/DeliveryDateDialog";
 import DriverNotePhoto from "../../../components/booking/DriverNotePhoto";
 import {
+  driverPhotoNeeded,
   getPendingCollectionPhotos,
   setPendingCollectionPhotos,
 } from "../../../utilities/collectionPhoto";
@@ -173,6 +174,7 @@ export default function PlaceOrderPage() {
   const [modalScroll, setModalScroll] = useState(false);
   const [sheet, setSheet] = useState(""); // "Col" | "Del" slot sheet
   const [noteOpen, setNoteOpen] = useState(false);
+  const [driverPhotoCount, setDriverPhotoCount] = useState(() => getPendingCollectionPhotos().length);
   const [turnaroundModal, setTurnaroundModal] = useState({
     open: false,
     minDeliveryDate: "",
@@ -1198,7 +1200,15 @@ export default function PlaceOrderPage() {
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   };
+  const photoMessage = isRescheduleFlow
+    ? null
+    : driverPhotoNeeded({
+        collection: collectionData?.driverInstructionOptions,
+        delivery: deliveryData?.driverInstructionOptions1,
+        photoCount: driverPhotoCount,
+      });
   const continueDisabled =
+    Boolean(photoMessage) ||
     isCheckingZone ||
     isRescheduling ||
     isDeliveryBeforeMinimum ||
@@ -1440,10 +1450,18 @@ export default function PlaceOrderPage() {
                 {!isRescheduleFlow && (
                   <DriverNotePhoto
                     initialFiles={getPendingCollectionPhotos()}
-                    onChange={setPendingCollectionPhotos}
+                    onChange={(files) => {
+                      setPendingCollectionPhotos(files);
+                      setDriverPhotoCount(files?.length || 0);
+                    }}
                   />
                 )}
                 </div>
+                {photoMessage ? (
+                  <p className="m-0 mt-3 rounded-xl bg-jdc-blue-tint px-4 py-3 text-[13.5px] leading-[1.5] text-jdc-navy" role="status">
+                    {photoMessage}
+                  </p>
+                ) : null}
 
                 <button className={cx(BTN, BTN_BLOCK, "mt-6 h-[58px] rounded-xl text-[16.5px] [@media(min-width:901px)_and_(max-height:860px)]:mt-3.5 [@media(min-width:901px)_and_(max-height:860px)]:h-[52px]")} type="submit" disabled={continueDisabled}>
                   {isCheckingZone

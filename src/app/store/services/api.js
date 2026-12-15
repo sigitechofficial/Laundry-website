@@ -161,6 +161,13 @@ export const api = createApi({
       },
     }),
 
+    getAddOnServices: builder.query({
+      query: ({ lat, lng } = {}) => ({
+        url: `customer/addOnServices${lat && lng ? `?lat=${lat}&lng=${lng}` : ""}`,
+        method: "GET",
+      }),
+    }),
+
     getServiceWithPreferenceDetails: builder.query({
       query: (arg) => {
         const serviceId = typeof arg === "object" && arg != null ? arg.serviceId : arg;
@@ -484,6 +491,7 @@ export const {
   useGetServicesQuery,
   useGetServiceByIdQuery,
   useGetServiceDetailsQuery,
+  useGetAddOnServicesQuery,
   useGetWebBannersQuery,
   useGetServiceWithPreferenceDetailsQuery,
   useCreateBookingMutation,

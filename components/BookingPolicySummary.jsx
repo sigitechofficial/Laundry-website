@@ -382,9 +382,18 @@ export default function BookingPolicySummary({
   cancellationSummary,
   noShowPolicy,
   noShowSummary,
+  rescheduleSummary,
+  storagePolicy,
+  currencySymbol = "£",
 }) {
+  const rescheduleFee = rescheduleSummary?.canReschedule ? rescheduleSummary.feePreview : null;
+  const feesOnOrder = Number(rescheduleSummary?.feesOnOrder) || 0;
+  const money = (v) => `${currencySymbol}${(Number(v) || 0).toFixed(2)}`;
   const hasContent =
     orderStatusContext ||
+    rescheduleFee ||
+    feesOnOrder > 0 ||
+    storagePolicy?.text ||
     cancellationPolicy ||
     cancellationSummary ||
     noShowPolicy ||
@@ -408,6 +417,29 @@ export default function BookingPolicySummary({
       <div className="border-t pt-2">
         <NoShowSummaryCard noShowSummary={noShowSummary} noShowPolicy={noShowPolicy} dropdown />
       </div>
+      {rescheduleFee || feesOnOrder > 0 ? (
+        <div className="space-y-1 border-t py-3 font-sf text-sm">
+          <p className="font-youth text-base font-bold">Reschedule</p>
+          {rescheduleFee ? (
+            <p>
+              <span className="text-theme-psGray">Fee if you reschedule now: </span>
+              <span className="font-medium">{money(rescheduleFee.rescheduleCharge)}</span>
+            </p>
+          ) : null}
+          {feesOnOrder > 0 ? (
+            <p>
+              <span className="text-theme-psGray">Reschedule fees on this order: </span>
+              <span className="font-medium">{money(feesOnOrder)}</span>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {storagePolicy?.text ? (
+        <div className="space-y-1 border-t py-3 font-sf text-sm">
+          <p className="font-youth text-base font-bold">Storage</p>
+          <p className="text-theme-psGray">{storagePolicy.text}</p>
+        </div>
+      ) : null}
     </div>
   );
 }

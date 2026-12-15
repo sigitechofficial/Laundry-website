@@ -1,10 +1,28 @@
 "use client";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GoogleMap, Marker, Polyline } from "@react-google-maps/api";
+import { GoogleMap, MarkerF, PolylineF } from "@react-google-maps/api";
 import { Spinner } from "@heroui/react";
 import Icon from "./ds/Icon";
 import { useLazyGetLiveTrackingQuery } from "@/app/store/services/api";
 import { decodePolyline } from "../utilities/decodePolyline";
+import {
+  JDC_BLUE,
+  JDC_NAVY,
+  animationMsFor,
+  bearingDegrees,
+  distanceMeters,
+  distanceTextFor,
+  easeInOut,
+  etaTextFor,
+  housePinSvg,
+  lerpHeading,
+  lerpLatLng,
+  pathLengthMeters,
+  remainingRoute,
+  scaledEtaSeconds,
+  svgUrl,
+  vanSvg,
+} from "../utilities/liveTrackingGeo";
 import { useGoogleMaps } from "../utilities/GoogleMapsProvider";
 import {
   getLiveTrackingDatabase,
@@ -15,8 +33,12 @@ import {
 } from "../utilities/liveTrackingFirebase";
 
 const LONDON = { lat: 51.5074, lng: -0.1278 };
-const ROUTE_COLOR = "#0F766E";
-const STALE_AFTER_MS = 40_000;
+// The driver app writes at least every 15 s on a trip, so 45 s without one means it is old.
+const STALE_AFTER_MS = 45_000;
+// Refit the map at most this often, so it does not wobble with every fix.
+const FOLLOW_EVERY_MS = 6000;
+// Room for the buttons and the order card over the foot of the map.
+const FIT_PADDING = { top: 72, left: 48, right: 72, bottom: 250 };
 const TOKEN_REFRESH_MS = 45 * 60 * 1000;
 const MAP_CONTAINER_STYLE = { width: "100%", height: "100%" };
 
@@ -36,24 +58,64 @@ function bannerForReason(reason) {
   }
 }
 
-function buildAgentIcon() {
+/** Google does not turn picture markers, so the van is drawn already turned. */
+function vanIcon(heading) {
   if (typeof window === "undefined" || !window.google?.maps) return undefined;
-  const svg = encodeURIComponent(`
-    <svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56">
-      <ellipse cx="28" cy="40" rx="14" ry="6" fill="rgba(0,0,0,0.18)"/>
-      <circle cx="28" cy="26" r="18" fill="white"/>
-      <circle cx="28" cy="26" r="15" fill="#000099"/>
-      <rect x="20" y="18" width="16" height="18" rx="3" fill="#0F766E"/>
-      <rect x="22" y="20" width="12" height="6" rx="1" fill="#E0F2F1"/>
-      <circle cx="23" cy="38" r="2.5" fill="#111827"/>
-      <circle cx="33" cy="38" r="2.5" fill="#111827"/>
-    </svg>
-  `);
   return {
-    url: `data:image/svg+xml;charset=UTF-8,${svg}`,
-    scaledSize: new window.google.maps.Size(56, 56),
-    anchor: new window.google.maps.Point(28, 28),
+    url: svgUrl(vanSvg(heading)),
+    scaledSize: new window.google.maps.Size(68, 68),
+    anchor: new window.google.maps.Point(34, 34),
   };
+}
+
+function houseIcon() {
+  if (typeof window === "undefined" || !window.google?.maps) return undefined;
+  return {
+    url: svgUrl(housePinSvg()),
+    scaledSize: new window.google.maps.Size(40, 52),
+    anchor: new window.google.maps.Point(20, 49),
+  };
+}
+
+/** Glides the van from its last place to each new fix instead of jumping there. */
+function useGlide(fix) {
+  const [shown, setShown] = useState(null);
+  const shownRef = useRef(null);
+  const lastFixAtRef = useRef(null);
+
+  useEffect(() => {
+    if (!fix) return undefined;
+    const put = (next) => {
+      shownRef.current = next;
+      setShown(next);
+    };
+    const from = shownRef.current;
+    const now = performance.now();
+    const sinceLast = lastFixAtRef.current == null ? 1000 : now - lastFixAtRef.current;
+    lastFixAtRef.current = now;
+    const moved = from ? distanceMeters(from, fix) : Infinity;
+    // Keep the last direction while standing still.
+    const heading =
+      fix.heading ?? (from && moved >= 5 ? bearingDegrees(from, fix) : from?.heading ?? 0);
+    const end = { lat: fix.lat, lng: fix.lng, heading };
+    if (!from || moved > 1500 || moved < 0.5) {
+      put(end);
+      return undefined;
+    }
+    const duration = animationMsFor(sinceLast);
+    let frame = requestAnimationFrame(function step(time) {
+      const t = Math.min(1, Math.max(0, (time - now) / duration));
+      const eased = easeInOut(t);
+      put({
+        ...lerpLatLng(from, fix, eased),
+        heading: lerpHeading(from.heading, heading, Math.min(1, eased * 1.6)),
+      });
+      if (t < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [fix]);
+
+  return shown;
 }
 
 export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
@@ -70,17 +132,14 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   const [error, setError] = useState("");
   const [leg, setLeg] = useState("");
   const [agentName, setAgentName] = useState("Your driver");
-  const [etaText, setEtaText] = useState("");
-  const [distanceText, setDistanceText] = useState("");
+  const [route, setRoute] = useState(null);
   const [banner, setBanner] = useState("Connecting to live tracking…");
   const [isStale, setIsStale] = useState(false);
   const [isActive, setIsActive] = useState(false);
   const [isEnabled, setIsEnabled] = useState(false);
   const [destination, setDestination] = useState(null);
   const [agentPos, setAgentPos] = useState(null);
-  const [agentHeading, setAgentHeading] = useState(0);
-  const [path, setPath] = useState([]);
-  const [agentIcon, setAgentIcon] = useState(undefined);
+  const lastFollowAtRef = useRef(0);
 
   const updateStatusBanner = useCallback(
     (nextActive, nextEnabled, nextLeg, nextStale, preserve) => {
@@ -122,9 +181,8 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
     const lat = Number(raw?.lat);
     const lng = Number(raw?.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-    setAgentPos({ lat, lng });
-    const heading = Number(raw?.heading);
-    if (Number.isFinite(heading)) setAgentHeading(heading);
+    const heading = raw?.heading == null ? NaN : Number(raw.heading);
+    setAgentPos({ lat, lng, heading: heading >= 0 ? heading : null });
     const updatedAt = Number(raw?.updatedAt);
     lastLocationAtRef.current = Number.isFinite(updatedAt)
       ? new Date(updatedAt)
@@ -132,40 +190,48 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   }, []);
 
   const applyRoute = useCallback((raw) => {
-    setEtaText(raw?.etaText ? String(raw.etaText) : "");
-    setDistanceText(raw?.distanceText ? String(raw.distanceText) : "");
-    const encoded = raw?.encodedPolyline ? String(raw.encodedPolyline) : "";
-    if (!encoded) return;
-    const points = decodePolyline(encoded);
-    if (points.length) setPath(points);
+    const points = raw?.encodedPolyline ? decodePolyline(String(raw.encodedPolyline)) : [];
+    setRoute((prev) => ({
+      etaText: raw?.etaText ? String(raw.etaText) : "",
+      distanceText: raw?.distanceText ? String(raw.distanceText) : "",
+      etaSeconds: Number(raw?.etaSeconds) || 0,
+      // The ETA belongs to the distance sent with it, so it is scaled against that.
+      meters: Number(raw?.distanceMeters) || pathLengthMeters(points),
+      points: points.length > 1 ? points : prev?.points ?? [],
+    }));
   }, []);
 
+  const van = useGlide(agentPos);
+  const ahead = useMemo(
+    () => (route?.points.length > 1 ? remainingRoute(route.points, van) : []),
+    [route, van]
+  );
+
+  /** Van and address both in view; close to the address, zoomed in on the van. */
   const fitBounds = useCallback(() => {
     const map = mapRef.current;
     if (!map || !window.google?.maps) return;
-    if (agentPos && destination) {
+    lastFollowAtRef.current = Date.now();
+    if (agentPos && destination && distanceMeters(agentPos, destination) >= 120) {
       const bounds = new window.google.maps.LatLngBounds();
       bounds.extend(agentPos);
       bounds.extend(destination);
-      map.fitBounds(bounds, 72);
+      map.fitBounds(bounds, FIT_PADDING);
       return;
     }
     const target = agentPos || destination;
     if (target) {
+      map.setZoom(agentPos && destination ? 17 : 15);
       map.panTo(target);
-      map.setZoom(14.5);
+      // The order card covers the foot of the map: keep the van above it.
+      map.panBy(0, 80);
     }
   }, [agentPos, destination]);
 
   const recenterOnAgent = useCallback(() => {
     followAgentRef.current = true;
-    if (!agentPos || !mapRef.current) return;
-    mapRef.current.panTo(agentPos);
-    mapRef.current.setZoom(15);
-    if (Number.isFinite(agentHeading)) {
-      mapRef.current.setHeading?.(agentHeading);
-    }
-  }, [agentPos, agentHeading]);
+    fitBounds();
+  }, [fitBounds]);
 
   const cleanupListeners = useCallback(() => {
     unsubsRef.current.forEach((fn) => {
@@ -363,10 +429,10 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   }, [bookingId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (agentPos && followAgentRef.current && mapRef.current) {
-      mapRef.current.panTo(agentPos);
-    }
-  }, [agentPos]);
+    if (!agentPos || !followAgentRef.current || !mapRef.current) return;
+    if (Date.now() - lastFollowAtRef.current < FOLLOW_EVERY_MS) return;
+    fitBounds();
+  }, [agentPos, fitBounds]);
 
   useEffect(() => {
     checkStale();
@@ -375,7 +441,6 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   const onMapLoad = useCallback(
     (map) => {
       mapRef.current = map;
-      setAgentIcon(buildAgentIcon());
       // Slight delay so markers exist before fit
       setTimeout(() => fitBounds(), 200);
     },
@@ -389,9 +454,31 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
     []
   );
 
+  // Counts down as the van moves; older driver apps send only the texts.
+  let etaText = route?.etaText ?? "";
+  let distanceText = route?.distanceText ?? "";
+  if (route?.etaSeconds > 0 && route.meters > 0 && van && ahead.length > 1) {
+    const left = pathLengthMeters(ahead);
+    etaText = etaTextFor(
+      scaledEtaSeconds({
+        routeEtaSeconds: route.etaSeconds,
+        routeMeters: route.meters,
+        remainingMeters: left,
+      })
+    );
+    distanceText = distanceTextFor(left);
+  }
   const etaLine = [etaText && `ETA ${etaText}`, distanceText]
     .filter(Boolean)
     .join(" · ");
+
+  // Whole steps of 3 degrees: smooth to look at, without a new picture every frame.
+  const vanHeading = van ? (Math.round(van.heading / 3) * 3) % 360 : 0;
+  const agentIcon = useMemo(
+    () => (mapsReady ? vanIcon(vanHeading) : undefined),
+    [mapsReady, vanHeading]
+  );
+  const pinIcon = useMemo(() => (mapsReady ? houseIcon() : undefined), [mapsReady]);
 
   if (loading || (!mapsReady && !mapsError)) {
     return (
@@ -442,48 +529,36 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
         }}
       >
         {destination ? (
-          <Marker
+          <MarkerF
             position={destination}
-            title={leg === "delivery" ? "Delivery" : "Pickup"}
-            icon={
-              typeof window !== "undefined" && window.google?.maps
-                ? {
-                    path: window.google.maps.SymbolPath.CIRCLE,
-                    scale: 10,
-                    fillColor: "#2563EB",
-                    fillOpacity: 1,
-                    strokeColor: "#FFFFFF",
-                    strokeWeight: 2,
-                  }
-                : undefined
-            }
+            title={leg === "delivery" ? "Delivery address" : "Pickup address"}
+            icon={pinIcon}
+            options={{ zIndex: 1 }}
           />
         ) : null}
-        {agentPos ? (
-          <Marker
-            position={agentPos}
+        {van ? (
+          <MarkerF
+            position={{ lat: van.lat, lng: van.lng }}
             title={agentName}
             icon={agentIcon}
-            options={{
-              flat: true,
-              rotation: agentHeading || 0,
-              zIndex: 2,
-            }}
+            options={{ zIndex: 3 }}
           />
         ) : null}
-        {path.length > 1 ? (
-          <Polyline
-            path={path}
-            options={{
-              strokeColor: ROUTE_COLOR,
-              strokeOpacity: 1,
-              strokeWeight: 5,
-            }}
-          />
+        {ahead.length > 1 ? (
+          <>
+            <PolylineF
+              path={ahead}
+              options={{ strokeColor: JDC_NAVY, strokeOpacity: 1, strokeWeight: 9, zIndex: 1 }}
+            />
+            <PolylineF
+              path={ahead}
+              options={{ strokeColor: JDC_BLUE, strokeOpacity: 1, strokeWeight: 6, zIndex: 2 }}
+            />
+          </>
         ) : null}
       </GoogleMap>
 
-      <div className="absolute right-4 bottom-[210px] flex flex-col gap-2.5 z-10">
+      <div className="absolute right-4 bottom-[248px] flex flex-col gap-2.5 z-10">
         <button
           type="button"
           onClick={recenterOnAgent}
@@ -516,7 +591,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
           <p className="font-sf text-sm text-gray-900 font-medium">{banner}</p>
         </div>
         {etaLine ? (
-          <p className="font-sf font-semibold text-[15px] text-[#0F766E] mt-2.5">
+          <p className="font-sf font-semibold text-[15px] text-[#0278FE] mt-2.5">
             {etaLine}
           </p>
         ) : null}

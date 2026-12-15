@@ -683,6 +683,9 @@ export default function SignInPage() {
           firstName: register?.firstName || "",
           lastName: register?.lastName || "",
           phoneNum: register?.phoneNum || "",
+          countryCode: register?.countryCode?.includes("+")
+            ? register?.countryCode
+            : "+" + register?.countryCode,
         }).unwrap();
 
         if (loginRes?.status === "1") {

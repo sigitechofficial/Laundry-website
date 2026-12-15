@@ -32,6 +32,7 @@ import BookingPolicySummary, {
 } from "../BookingPolicySummary";
 import { getFailedAttemptType } from "../../utilities/bookingAttemptStatus";
 import { bookingCurrencySymbol as bookingCurrencySymbolOf } from "../../utilities/formatPrice";
+import { orderServicePreferences } from "../../utilities/orderPreferences";
 import LiveTrackingAction from "../LiveTrackingAction";
 import LiveTrackingMap from "../LiveTrackingMap";
 
@@ -1064,12 +1065,61 @@ export default function OrderHistory() {
               <div className="space-y-2 font-sf border-b pb-3">
               {Object.keys(groupedSelectedServices).length > 0 ? (
                 Object.entries(groupedSelectedServices).map(
-                  ([serviceName, items], serviceIdx) => (
+                  ([serviceName, items], serviceIdx) => {
+                    const chosen = orderServicePreferences({
+                      lines: items,
+                      declared: bookingDtails?.data?.customerDeclaredServices,
+                      serviceId: items[0]?.serviceId,
+                    });
+                    return (
                     <div
                       key={`${serviceName}-${serviceIdx}`}
                       className="rounded-lg border border-gray-100 bg-[#FBFBFB] px-3 py-2 space-y-2"
                     >
                       <p className="font-semibold text-sm">{serviceName}</p>
+
+                      {chosen.groups.length > 0 || chosen.instructions ? (
+                        <div className="space-y-1.5 rounded-[10px] border border-jdc-line bg-white px-3 py-2">
+                          <p className="text-xs font-semibold text-theme-psGray">Your preferences</p>
+                          {chosen.groups.map((group, gIdx) => (
+                            <div
+                              key={gIdx}
+                              className="space-y-1 border-t border-jdc-line pt-1.5 text-[12.5px] leading-[1.4]"
+                            >
+                              {group.title ? (
+                                <p className="flex items-baseline justify-between gap-3 text-[13px] font-bold text-jdc-navy">
+                                  <span className="min-w-0 [word-break:break-word]">{group.title}</span>
+                                  {group.detail ? (
+                                    <span className="flex-none text-[12px] font-semibold text-jdc-muted">
+                                      {group.detail}
+                                    </span>
+                                  ) : null}
+                                </p>
+                              ) : null}
+                              {group.rows.map((row, rIdx) => (
+                                <p key={rIdx} className="flex items-baseline justify-between gap-3">
+                                  <span className="flex-none text-jdc-muted">{row.label}</span>
+                                  <span className="text-right font-semibold text-jdc-navy [word-break:break-word]">
+                                    {row.value}
+                                  </span>
+                                </p>
+                              ))}
+                              {group.note ? (
+                                <p className="text-jdc-navy [word-break:break-word]">
+                                  <span className="text-jdc-muted">Note: </span>
+                                  {group.note}
+                                </p>
+                              ) : null}
+                            </div>
+                          ))}
+                          {chosen.instructions ? (
+                            <p className="border-t border-jdc-line pt-1.5 text-[12.5px] leading-[1.4] text-jdc-navy [word-break:break-word]">
+                              <span className="text-jdc-muted">Instructions: </span>
+                              {chosen.instructions}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
 
                       <div className="space-y-2">
                         {items.map((item, index) => {
@@ -1235,7 +1285,8 @@ export default function OrderHistory() {
                         })}
                       </div>
                     </div>
-                  )
+                    );
+                  }
                 )
               ) : (
                 <p className="text-sm text-theme-psGray">No item details available.</p>

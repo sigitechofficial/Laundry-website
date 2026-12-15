@@ -14,6 +14,8 @@ import { googleApiKey, libraries } from "./URL";
  */
 const MapsContext = createContext({ isLoaded: false, loadError: undefined });
 
+const MISSING_KEY = { isLoaded: false, loadError: new Error("Google Maps key is missing") };
+
 export function useGoogleMaps() {
   return useContext(MapsContext);
 }
@@ -34,7 +36,8 @@ export default function GoogleMapsProvider({ children }) {
         "NEXT_PUBLIC_GOOGLE_MAPS_KEY is missing. Set it in Laundry-website/.env.local (see .env.example)."
       );
     }
-    return children;
+    // Report it as a load error: with no error, map screens would wait on a spinner forever.
+    return <MapsContext.Provider value={MISSING_KEY}>{children}</MapsContext.Provider>;
   }
   return <MapsLoader>{children}</MapsLoader>;
 }

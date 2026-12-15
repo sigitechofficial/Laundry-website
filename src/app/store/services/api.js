@@ -92,6 +92,14 @@ export const api = createApi({
       }),
     }),
 
+    changePassword: builder.mutation({
+      query: (body) => ({
+        url: "customer/changePassword",
+        method: "PATCH",
+        body,
+      }),
+    }),
+
     deleteAccount: builder.mutation({
       query: (body) => ({
         url: "customer/deleteAccount",
@@ -486,6 +494,7 @@ export const {
   useVerifyOTPRegisterMutation,
   useGetProfileQuery,
   useUpdateProfileMutation,
+  useChangePasswordMutation,
   useDeleteAccountMutation,
   useGetAccountDeletionReasonsQuery,
   useGetServicesQuery,

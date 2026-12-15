@@ -11,6 +11,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   useGetProfileQuery,
   useUpdateProfileMutation,
+  useChangePasswordMutation,
   useDeleteAccountMutation,
 } from "../store/services/api";
 import InputHeroUi from "../../../components/InputHeroUi";
@@ -32,6 +33,7 @@ import { MiniLoader } from "../../../components/Loader";
 import { signOut } from "firebase/auth";
 import { auth } from "../../../utilities/firebase";
 import { clearAllCookies } from "../../../utilities/cookieUtils";
+import { changePasswordProblem } from "../../../utilities/changePassword";
 import { api } from "../store/services/api";
 import DeleteAccountModal from "../../../components/DeleteAccountModal";
 
@@ -63,6 +65,8 @@ function Profile() {
 
   const [updateProfile, { isLoading: isLoadingUpdateProfile }] =
     useUpdateProfileMutation();
+  const [changePassword, { isLoading: isChangingPassword }] =
+    useChangePasswordMutation();
   const [deleteAccount, { isLoading: isDeletingAccount }] =
     useDeleteAccountMutation();
   const {
@@ -77,12 +81,12 @@ function Profile() {
     email: "",
     countryCode: "",
     phoneNum: "",
-    password: "",
-    confirmPassword: "",
     isProfileImgChanged: false,
     profileImage: null,
     imagePreview: null,
   });
+  const emptyPasswords = { current: "", next: "", confirm: "" };
+  const [passwords, setPasswords] = useState(emptyPasswords);
 
   let userName = "";
   let phoneNumber = "";
@@ -155,53 +159,55 @@ function Profile() {
   };
 
   const handleUpdateProfile = async () => {
-    if (userData?.password !== userData?.confirmPassword) {
-      addToast({
-        title: "Passsword",
-        description: "Password and confirm password is not same",
-        color: "danger",
-      });
-    } else {
-      const formData = new FormData();
-      formData.append("firstName", userData?.firstName || "");
-      formData.append("lastName", userData?.lastName || "");
-      formData.append("email", userData?.email || "");
-      formData.append("countryCode", userData?.countryCode || "");
-      formData.append("phoneNum", userData?.phoneNum || "");
-      formData.append("password", userData?.password || "");
-      formData.append(
-        "isProfileImgChanged",
-        userData?.isProfileImgChanged ? true : false
-      );
-
-      if (userData?.profileImage) {
-        formData.append("profileImage", userData?.profileImage);
-      }
-      let res = await updateProfile({
+    try {
+      const res = await updateProfile({
         firstName: userData?.firstName,
         lastName: userData?.lastName,
-        email: userData?.email,
         countryCode: userData?.countryCode,
         phoneNum: userData?.phoneNum,
-        password: userData?.password,
         isProfileImgChanged: userData?.isProfileImgChanged,
         profileImage: userData?.profileImage,
       }).unwrap();
+      if (res?.status !== "1") throw { data: res };
+      refetch();
+      addToast({
+        title: "Profile",
+        description: res?.message,
+        color: "success",
+      });
+    } catch (err) {
+      addToast({
+        title: "Profile",
+        description: err?.data?.message || "Could not save your details. Please try again.",
+        color: "danger",
+      });
+    }
+  };
 
-      if (res?.status === "1") {
-        refetch();
-        addToast({
-          title: "Passsword",
-          description: res?.message,
-          color: "success",
-        });
-      } else {
-        addToast({
-          title: "Passsword",
-          description: res?.error,
-          color: "danger",
-        });
-      }
+  const handleChangePassword = async () => {
+    const problem = changePasswordProblem(passwords);
+    if (problem) {
+      addToast({ title: "Change password", description: problem, color: "danger" });
+      return;
+    }
+    try {
+      const res = await changePassword({
+        currentPassword: passwords.current,
+        newPassword: passwords.next,
+      }).unwrap();
+      if (res?.status !== "1") throw { data: res };
+      setPasswords(emptyPasswords);
+      addToast({
+        title: "Change password",
+        description: "Your password has been changed. Other devices have been signed out.",
+        color: "success",
+      });
+    } catch (err) {
+      addToast({
+        title: "Change password",
+        description: err?.data?.message || "Could not change your password. Please try again.",
+        color: "danger",
+      });
     }
   };
 
@@ -221,14 +227,14 @@ function Profile() {
 
       if (res?.status === "1") {
         addToast({
-          title: "Passsword",
+          title: "Profile",
           description: res?.message,
           color: "success",
         });
         refetch();
       } else {
         addToast({
-          title: "Passsword",
+          title: "Profile",
           description: res?.error,
           color: "danger",
         });
@@ -441,7 +447,9 @@ function Profile() {
           </div>
           <p className="m-[8px_0_24px] max-w-[560px] text-[16px] text-jdc-muted max-[720px]:mb-5 max-[720px]:text-[15px]">
             {activeTab === "my-account"
-              ? "Your name, contact details and password."
+              ? data?.data?.hasPassword
+                ? "Your name, contact details and password."
+                : "Your name and contact details."
               : activeTab === "order-history"
                 ? "Your upcoming and past orders. Select an order to see its details."
                 : activeTab === "on-hold-bookings"
@@ -530,35 +538,50 @@ function Profile() {
                       label="Email"
                       value={userData?.email}
                       name="email"
-                      onChange={(e) => setUserData({ ...userData, email: e.target.value })}
+                      isDisabled
                     />
                     <PhoneInputComp value={userData?.countryCode + userData?.phoneNum} onChange={handlePhoneChange} />
                     <ButtonYouth70018 text="Save changes" onClick={handleUpdateProfile} />
                   </div>
                 </section>
 
-                <section className="p-[26px] bg-jdc-white border border-jdc-line rounded-jdc-lg max-[720px]:p-[18px]" aria-labelledby="acc-password">
-                  <h2 id="acc-password" className="m-[0_0_18px] font-display text-[20px] text-jdc-navy">
-                    Change password
-                  </h2>
-                  <div className="grid gap-[14px]">
-                    <InputHeroUi
-                      type="password"
-                      label="New password"
-                      name="password"
-                      value={userData?.password}
-                      onChange={(e) => setUserData({ ...userData, password: e.target.value })}
-                    />
-                    <InputHeroUi
-                      type="password"
-                      label="Confirm password"
-                      name="confirmPassword"
-                      value={userData?.confirmPassword}
-                      onChange={(e) => setUserData({ ...userData, confirmPassword: e.target.value })}
-                    />
-                    <ButtonYouth70018 text="Update password" variant="outline" onClick={handleUpdateProfile} />
-                  </div>
-                </section>
+                {/* An account made with Google or Apple has no password to change. */}
+                {data?.data?.hasPassword ? (
+                  <section className="p-[26px] bg-jdc-white border border-jdc-line rounded-jdc-lg max-[720px]:p-[18px]" aria-labelledby="acc-password">
+                    <h2 id="acc-password" className="m-[0_0_18px] font-display text-[20px] text-jdc-navy">
+                      Change password
+                    </h2>
+                    <div className="grid gap-[14px]">
+                      <InputHeroUi
+                        type="password"
+                        label="Current password"
+                        name="currentPassword"
+                        value={passwords.current}
+                        onChange={(e) => setPasswords({ ...passwords, current: e.target.value })}
+                      />
+                      <InputHeroUi
+                        type="password"
+                        label="New password"
+                        name="newPassword"
+                        value={passwords.next}
+                        onChange={(e) => setPasswords({ ...passwords, next: e.target.value })}
+                      />
+                      <InputHeroUi
+                        type="password"
+                        label="Confirm new password"
+                        name="confirmPassword"
+                        value={passwords.confirm}
+                        onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })}
+                      />
+                      <ButtonYouth70018
+                        text="Update password"
+                        variant="outline"
+                        onClick={handleChangePassword}
+                        isPending={isChangingPassword}
+                      />
+                    </div>
+                  </section>
+                ) : null}
               </div>
 
               <section className="flex flex-wrap items-center justify-between gap-4 mt-5 py-[22px] px-[26px] border border-[#f3c9c4] rounded-jdc-lg bg-jdc-white max-[720px]:p-[18px]" aria-labelledby="acc-delete">

@@ -1476,7 +1476,7 @@ export default function PlaceOrderPage() {
                 {!isRescheduleFlow ? (
                   <p className="mx-0 mb-0 mt-3.5 flex items-center justify-center gap-2 text-[13.5px] text-jdc-muted [@media(min-width:901px)_and_(max-height:860px)]:mt-2.5 [&>svg]:flex-none [&>svg]:text-[#8A93A6] [&>svg]:transition-colors [&>svg]:duration-200">
                     <ProtoIcon name="shield" size={15} />
-                    <span>No charge to book &mdash; we will confirm your slot by text.</span>
+                    <span>You choose card or cash at checkout &mdash; we will confirm your slot by text.</span>
                   </p>
                 ) : null}
               </form>

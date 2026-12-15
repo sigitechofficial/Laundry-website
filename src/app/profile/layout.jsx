@@ -1,7 +1,7 @@
 // The profile page is a client component, so its metadata lives here.
 export const metadata = {
   title: "My account | Just Dry Cleans",
-  description: "Manage your details, orders and notifications.",
+  description: "Manage your details, orders and payments.",
   robots: { index: false },
 };
 

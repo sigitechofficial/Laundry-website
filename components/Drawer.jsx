@@ -178,7 +178,6 @@ export default function CustomDrawer({
     { icon: "receipt", proto: true, text: "Unpaid fees", href: "/profile?tab=unpaid-fees", trailing: feesOwed, danger: true },
     { icon: "userCircle", text: "My account", href: "/profile?tab=my-account" },
     { icon: "addressBook", text: "My addresses", href: "/profile?tab=my-addresses" },
-    { icon: "bell", text: "Notifications", href: "/profile?tab=notifications" },
     { icon: "users", text: "Invite friends", href: "/profile?tab=invite-friend" },
     { icon: "chat", text: "My tickets", href: "/support/tickets" },
     { icon: "headset", text: "Support", href: "/help-center" },

@@ -19,7 +19,6 @@ import PhoneInputComp from "../../../components/PhoneInputComp";
 import { ButtonYouth70018 } from "../../../components/Buttons";
 import { BASE_URL } from "../../../utilities/URL";
 import OrderHistory from "../../../components/chunks/OrderHistory";
-import Notifications from "../../../components/chunks/Notifications";
 import Invite from "../../../components/chunks/Invite";
 import MyAddresses from "../../../components/chunks/MyAddresses";
 import RecurringService from "../../../components/chunks/RecurringService";
@@ -366,7 +365,7 @@ function Profile() {
   }, [data]);
 
   // No tab, or an unknown one, in the URL: show the account details rather than an empty panel.
-  const KNOWN_TABS = ["my-account", "my-addresses", "order-history", "on-hold-bookings", "recurring-service", "payment-methods", "credit", "unpaid-fees", "notifications", "invite-friend"];
+  const KNOWN_TABS = ["my-account", "my-addresses", "order-history", "on-hold-bookings", "recurring-service", "payment-methods", "credit", "unpaid-fees", "invite-friend"];
   const activeTab = KNOWN_TABS.includes(currentTab) ? currentTab : "my-account";
 
   const TABS = [
@@ -378,7 +377,6 @@ function Profile() {
     { id: "payment-methods", label: "Payment methods", icon: "card" },
     { id: "credit", label: "Credit & cashback", icon: "wallet" },
     { id: "unpaid-fees", label: "Unpaid fees", icon: "receipt" },
-    { id: "notifications", label: "Notifications", icon: "bell" },
     { id: "invite-friend", label: "Invite friends", icon: "users" },
   ];
 
@@ -421,8 +419,6 @@ function Profile() {
               ? "max-w-[900px] mx-auto my-0"
               : activeTab === "on-hold-bookings"
                   ? "max-w-[1180px] mx-auto my-0"
-              : activeTab === "notifications"
-                ? "max-w-[680px] mx-auto my-0"
                 : activeTab === "invite-friend"
                   ? "max-w-[900px] mx-auto my-0 max-[1100px]:max-w-[680px]"
                 : "max-w-[1280px] mx-auto my-0"
@@ -460,8 +456,6 @@ function Profile() {
                     ? "Cashback and credit you can use on your next orders."
                   : activeTab === "unpaid-fees"
                     ? "Fees from earlier orders that we could not charge at the time."
-                  : activeTab === "notifications"
-                    ? "Updates about your orders and account."
                     : "Give friends money off their first order, and get credit when they book."}
           </p>
 
@@ -581,8 +575,6 @@ function Profile() {
             <div className="min-h-[320px] py-2 px-0">
               {activeTab === "order-history" ? (
                 <OrderHistory />
-              ) : activeTab === "notifications" ? (
-                <Notifications />
               ) : activeTab === "invite-friend" ? (
                 <Invite />
               ) : activeTab === "on-hold-bookings" ? (

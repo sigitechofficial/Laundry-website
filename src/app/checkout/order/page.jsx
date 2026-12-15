@@ -45,10 +45,10 @@ import * as ui from "../../../../components/booking/ui";
 
 // "Good to know." questions from the prototype's services page.
 const SERVICES_FAQ = [
-  { q: "How is each service priced?", a: "Every service is priced by item. You’ll see the price for each item, and nothing is charged until your things are checked and counted." },
+  { q: "How is each service priced?", a: "Every service is priced by item. You’ll see the price for each item, and your final total is confirmed once your things are checked and counted." },
   { q: "Can I add more than one service?", a: "Yes — add as many as you need. They’re all collected together in a single pickup." },
   { q: "Not sure exactly what you need?", a: "Just add the service and leave a note. Our team checks your items and confirms everything with you before any charge." },
-  { q: "When do I pay?", a: "There’s no charge now. We confirm your items and the total after collection, and you pay then." },
+  { q: "When do I pay?", a: "By card, we hold the minimum order, service fee and any driver tip when you place the order, and take it when our driver sets off to collect. If your items come to more than the minimum order, we charge the difference after they are checked. With cash, you pay nothing when you book." },
   { q: "Can I still change my pickup?", a: "Of course. Use the Edit or Modify links in your pickup summary to change your times, address or driver instructions." },
 ];
 import { useRouter } from "next/navigation";
@@ -1061,7 +1061,7 @@ export default function Order() {
                     </h1>
                   </div>
                   <p className={ui.LEAD}>
-                    Pick what you&rsquo;d like cleaned. You only pay after we weigh it.
+                    Pick what you&rsquo;d like cleaned. Your total is confirmed after we check it.
                   </p>
                 </div>
 
@@ -1236,7 +1236,7 @@ export default function Order() {
                     >
                       <p className={ui.REQ_NOTE}>
                         <ProtoIcon name="shield" size={16} />
-                        <span>No charge now &mdash; you pay after your items are weighed and confirmed.</span>
+                        <span>Nothing to pay on this step &mdash; your total is confirmed after your items are checked.</span>
                       </p>
                       <button
                         type="button"

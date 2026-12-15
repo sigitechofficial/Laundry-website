@@ -811,6 +811,10 @@ export default function Payment() {
   const TIP_PRESETS = [0, 1, 2, 5];
   const tipIsOther = tipOtherActive || (!TIP_PRESETS.includes(Number(orderData?.driverTip || 0)) && Number(orderData?.driverTip) > 0);
   const totalText = `${currencySymbol}${payNowAmount.toFixed(2)}`;
+  // Card orders: minimum order + service fee + tip are held when the order is placed and taken
+  // when the driver sets off to collect; only the difference is charged later. Cash pays nothing now.
+  const cardHold = paymentType === "card" && !isRescheduleFlow;
+  const holdText = chargesReady ? totalText : "The minimum order and service fee";
   const openCard = (forPlace) => {
     setPayForPlace(Boolean(forPlace));
     setPayOpen(true);
@@ -876,7 +880,9 @@ export default function Payment() {
                   <p className={ui.LEAD}>
                     {isRescheduleFlow
                       ? "Please wait while we submit your reschedule request…"
-                      : "Nothing is taken now. You pay after we weigh your items."}
+                      : cardHold
+                        ? "We hold the minimum order and service fee on your card now, and take it when our driver sets off to collect."
+                        : "Nothing is taken now. You pay after we weigh your items."}
                   </p>
                 </div>
                 <div className="mt-0 grid grid-cols-[minmax(0,1fr)_310px] [align-items:start] gap-7 min-[1200px]:grid-cols-[minmax(0,1fr)_330px] max-[980px]:flex max-[980px]:grid-cols-[minmax(0,1fr)] max-[980px]:flex-col max-[980px]:gap-[18px]">
@@ -952,7 +958,11 @@ export default function Payment() {
                           <span className="mt-px flex h-[34px] w-[34px] flex-none items-center justify-center rounded-[10px] bg-jdc-paper text-[#8A93A6]">
                             <ProtoIcon name="seal" size={18} />
                           </span>
-                          <span>You&rsquo;ll pay nothing when placing the order.</span>
+                          <span>
+                            {cardHold
+                              ? `${holdText} is held on your card when you place the order, and taken when our driver sets off to collect.`
+                              : "You’ll pay nothing when placing the order."}
+                          </span>
                         </li>
                         <li>
                           <span className="mt-px flex h-[34px] w-[34px] flex-none items-center justify-center rounded-[10px] bg-jdc-paper text-[#8A93A6]">
@@ -965,7 +975,7 @@ export default function Payment() {
                             <ProtoIcon name="wallet" size={18} />
                           </span>
                           <span>
-                            You pay the order total after we clean your items. Service fee {chargesReady ? <>{currencySymbol}{money(addressData?.data?.zoneSeviceCharge)}</> : chargesError ? "–" : <BoneText />}, minimum order {chargesReady ? <>{currencySymbol}{money(addressData?.data?.zoneUpfrontAmount)}</> : chargesError ? "–" : <BoneText />}.
+                            {cardHold ? "If your items come to more than the minimum order, we charge the difference to your card." : "You pay the order total after we clean your items."} Service fee {chargesReady ? <>{currencySymbol}{money(addressData?.data?.zoneSeviceCharge)}</> : chargesError ? "–" : <BoneText />}, minimum order {chargesReady ? <>{currencySymbol}{money(addressData?.data?.zoneUpfrontAmount)}</> : chargesError ? "–" : <BoneText />}.
                           </span>
                         </li>
                       </ul>
@@ -986,8 +996,8 @@ export default function Payment() {
                           <ProtoIcon name="scales" size={18} />
                         </span>
                         <span>
-                          <b>No charge until weighed</b>
-                          <small>You only pay once items are checked.</small>
+                          <b>{cardHold ? "Only the difference later" : "No charge until weighed"}</b>
+                          <small>{cardHold ? "The minimum order counts towards your total." : "You only pay once items are checked."}</small>
                         </span>
                       </div>
                       <div className="flex items-center gap-[13px] [&_b]:block [&_b]:font-display [&_b]:text-[15px] [&_b]:text-jdc-navy [&_small]:mt-0.5 [&_small]:block [&_small]:text-[13px] [&_small]:leading-[1.4] [&_small]:text-jdc-muted">
@@ -1261,7 +1271,11 @@ export default function Payment() {
                       )}
                       <p className={cx(ui.REQ_NOTE, "mx-0 mb-0 mt-3.5 text-[13px]")}>
                         <ProtoIcon name="shield" size={16} />
-                        <span>You pay nothing now &mdash; the total is confirmed after your items are checked and weighed.</span>
+                        <span>
+                          {cardHold
+                            ? `${holdText} is held on your card now. Your total is confirmed after your items are checked and weighed.`
+                            : "You pay nothing now — the total is confirmed after your items are checked and weighed."}
+                        </span>
                       </p>
                     </div>
 
@@ -1452,7 +1466,7 @@ export default function Payment() {
                   />
                   <p className="mx-0 mb-0 mt-0.5 flex items-start gap-2 text-[13px] leading-[1.5] text-jdc-muted [&>svg]:mt-px [&>svg]:flex-none [&>svg]:text-[#8A93A6]">
                     <ProtoIcon name="lock" size={15} />
-                    <span>Payments are processed securely by Stripe. Nothing is charged until your items are checked.</span>
+                    <span>Payments are processed securely by Stripe. {holdText} is held when you place the order, and taken when our driver sets off to collect.</span>
                   </p>
                 </div>
                 <div className={ui.MODAL_FOOT}>
@@ -1527,7 +1541,11 @@ export default function Payment() {
                   <ProtoIcon name="check" size={30} />
                 </span>
                 <h3 id="doneTitle">Order placed successfully</h3>
-                <p>Thanks! We&rsquo;ll confirm your pickup by text. Nothing is charged until your items are checked and weighed.</p>
+                <p>Thanks! We&rsquo;ll confirm your pickup by text.{" "}
+                  {cardHold
+                    ? `${holdText} is held on your card and taken when our driver sets off to collect.`
+                    : "Nothing is charged until your items are checked and weighed."}
+                </p>
                 <p className="!mt-3 !text-[13.5px]">Taking you to your order&hellip;</p>
                 <button
                   type="button"

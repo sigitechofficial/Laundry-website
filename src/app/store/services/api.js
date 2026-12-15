@@ -244,7 +244,12 @@ export const api = createApi({
     }),
     // action: "pause" | "resume" | "cancel" (cancel = turn off for good)
     updateRecurringPlan: builder.mutation({
-      query: ({ planId, action }) => ({ url: "customer/recurringPlan", method: "POST", body: { planId, action } }),
+      // paymentType "card": a paused cash plan that can only resume on card
+      query: ({ planId, action, paymentType }) => ({
+        url: "customer/recurringPlan",
+        method: "POST",
+        body: { planId, action, ...(paymentType ? { paymentType } : {}) },
+      }),
       invalidatesTags: ["RecurringPlans"],
     }),
     getAllOrders: builder.query({

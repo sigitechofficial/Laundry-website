@@ -33,6 +33,8 @@ import BookingPolicySummary, {
 import { getFailedAttemptType } from "../../utilities/bookingAttemptStatus";
 import { bookingCurrencySymbol as bookingCurrencySymbolOf } from "../../utilities/formatPrice";
 import LiveTrackingAction from "../LiveTrackingAction";
+import OrderAfterActions from "../orders/OrderAfterActions";
+import { RecurringOrderCard } from "../recurring/RecurringParts";
 import LiveTrackingMap from "../LiveTrackingMap";
 
 /** Mirrors backend cancelBookingService status gates. */
@@ -110,6 +112,7 @@ export default function OrderHistory() {
     isLoading: bookingDetailsLoading,
     isFetching: bookingDetailsFetching,
     isError: bookingDetailsError,
+    refetch: refetchBookingDetails,
   } = useBookingDetailByIdQuery(
     manageOrder?.orderId
       ? { bookingId: manageOrder.orderId, timeZone: clientTimeZone }
@@ -1021,6 +1024,19 @@ export default function OrderHistory() {
               onClick={onManageOrderModalOpen}
             />
           )}
+
+          <RecurringOrderCard
+            order={bookingDtails?.data}
+            symbol={bookingCurrencySymbol || "£"}
+            onChanged={() => refetchBookingDetails?.()}
+            onOpenOrder={(id) => handleSelectBooking({ id })}
+          />
+
+          <OrderAfterActions
+            order={bookingDtails?.data}
+            currencySymbol={bookingCurrencySymbol || "£"}
+            onChanged={() => refetchBookingDetails?.()}
+          />
 
           {manageOrder?.orderId ? (
             <Link

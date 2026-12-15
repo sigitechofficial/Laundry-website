@@ -8,6 +8,8 @@ import {
   useGetRecurringPlansQuery,
   useUpdateRecurringPlanMutation,
 } from "@/app/store/services/api";
+import { RecurringTipLine, RecurringSeriesDialog } from "../recurring/RecurringParts";
+import { planActions } from "../../utilities/orderExtras";
 import ProtoIcon from "../proto/ProtoIcon";
 import EmptyState from "../ds/EmptyState";
 import Dialog from "../ds/Dialog";
@@ -160,6 +162,7 @@ export default function RecurringService() {
   const startBooking = useStartBooking();
   const [busy, setBusy] = useState(null); // `${planId}:${action}`
   const [confirmOff, setConfirmOff] = useState(null); // plan to turn off
+  const [seriesFor, setSeriesFor] = useState(null); // bookingId whose series is open
   const [openPlans, setOpenPlans] = useState(() => new Set()); // plans showing their services
   const togglePlan = (id) =>
     setOpenPlans((prev) => {
@@ -171,10 +174,10 @@ export default function RecurringService() {
 
   const plans = Array.isArray(data?.data?.plans) ? data.data.plans : [];
 
-  const act = async (plan, action) => {
-    setBusy(`${plan.id}:${action}`);
+  const act = async (plan, action, paymentType) => {
+    setBusy(`${plan.id}:${paymentType ? "card" : action}`);
     try {
-      const res = await updatePlan({ planId: plan.id, action }).unwrap();
+      const res = await updatePlan({ planId: plan.id, action, ...(paymentType ? { paymentType } : {}) }).unwrap();
       addToast({ title: res?.message || "Recurring service updated", color: "success" });
     } catch (err) {
       addToast({
@@ -245,6 +248,7 @@ export default function RecurringService() {
         const status = STATUS[plan.status] || STATUS.active;
         const next = plan.status === "active" ? formatRun(plan.nextRunAt) : null;
         const isBusy = (a) => busy === `${plan.id}:${a}`;
+        const acts = planActions(plan);
         return (
           <article key={plan.id} className={cx(CARD, plan.status === "cancelled" && "bg-[#FBFCFD]")}>
             <div className="flex items-start gap-3.5">
@@ -326,9 +330,50 @@ export default function RecurringService() {
               </p>
             ) : null}
 
-            {plan.canPause || plan.canResume || plan.canCancel ? (
+            {plan.pausedForUnpaidFees && plan.status === "paused" ? (
+              <p className="m-0 mt-3 rounded-xl border border-[#F5DEAD] bg-[#FFF6E5] px-3.5 py-2.5 text-[13.5px] leading-[1.5] text-[#7A5200]">
+                This repeat order is paused because you have unpaid fees from earlier orders. Switch it to card to carry on. The unpaid fees will be added to the next order&apos;s bill.
+              </p>
+            ) : null}
+
+            {plan.status !== "cancelled" ? (
+              <div className="mt-4 rounded-[14px] border border-jdc-line px-4 py-3">
+                <RecurringTipLine
+                  plan={plan}
+                  symbol={plan.currency?.symbol || "£"}
+                  onSaved={(res) => {
+                    addToast({ title: res?.message || "Tip updated.", color: "success" });
+                    refetch();
+                  }}
+                  onError={(e) => addToast({ title: "Could not update the tip", description: e?.message, color: "danger" })}
+                />
+              </div>
+            ) : null}
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[13.5px] text-jdc-muted">
+              <span>{String(plan.paymentType || "").toLowerCase() === "cash" ? "Pays by cash" : "Pays by card"}</span>
+              {plan.bookingId ? (
+                <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-jdc-blue underline underline-offset-4" onClick={() => setSeriesFor(plan.bookingId)}>
+                  All orders
+                </button>
+              ) : null}
+            </div>
+
+            {acts.switchToCard ? (
+              <button
+                type="button"
+                className={cx(ui.BTN, "mt-4 h-12 w-full px-4 text-[15px]")}
+                disabled={Boolean(busy)}
+                onClick={() => act(plan, "resume", "card")}
+              >
+                {isBusy("card") ? <span className={ui.SPIN} aria-hidden="true" /> : <ProtoIcon name="card" size={16} />}
+                Switch to card and resume
+              </button>
+            ) : null}
+
+            {acts.pause || acts.resume || acts.cancel ? (
               <div className="mt-4 grid grid-cols-2 gap-2.5">
-                {plan.canPause ? (
+                {acts.pause ? (
                   <button
                     type="button"
                     className={cx(ui.BTN, ui.BTN_GHOST, "h-12 w-full px-4 text-[15px]")}
@@ -339,7 +384,7 @@ export default function RecurringService() {
                     Pause
                   </button>
                 ) : null}
-                {plan.canResume ? (
+                {acts.resume ? (
                   <button
                     type="button"
                     className={cx(ui.BTN, "h-12 w-full px-4 text-[15px]")}
@@ -366,6 +411,16 @@ export default function RecurringService() {
           </article>
         );
       })}
+
+      <RecurringSeriesDialog
+        open={Boolean(seriesFor)}
+        onClose={() => setSeriesFor(null)}
+        bookingId={seriesFor}
+        onOpenOrder={(id) => {
+          setSeriesFor(null);
+          window.location.assign(`/profile?tab=order-history&bookingId=${encodeURIComponent(id)}`);
+        }}
+      />
 
       {/* turning off is permanent: ask first */}
       <Dialog open={Boolean(confirmOff)} onClose={() => setConfirmOff(null)} dismissible={!busy} labelledBy="rsOffTitle" width="sm">

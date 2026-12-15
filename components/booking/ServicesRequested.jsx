@@ -5,6 +5,44 @@ import ProtoIcon from "../proto/ProtoIcon";
 import { cx } from "../ds/cx";
 import * as ui from "./ui";
 import { groupServicePrefs } from "../../utilities/serviceChips";
+import { isRepairCartRow, optionSummary, pieceCount } from "../../utilities/repairBooking";
+import { getRepairPhotos } from "../../utilities/repairPhotos";
+
+// Repairs / alterations: one block per garment (options, pieces, instructions, photos)
+function RepairGarments({ items }) {
+  return items.map((it) => {
+    const photos = (it.imageUrls?.length || 0) + getRepairPhotos(it.localId).length;
+    const n = pieceCount(it);
+    return (
+      <div key={it.localId} className={ui.REQ_GROUP}>
+        <div className={ui.REQ_GROUP_HEAD}>
+          <span>{it.garmentName}</span>
+          <span className={ui.REQ_GROUP_DETAIL}>
+            {n} {n === 1 ? "item" : "items"}
+          </span>
+        </div>
+        <div className={ui.REQ_ROWS}>
+          <div className={ui.REQ_ROW}>
+            <span className={ui.REQ_ROW_L}>Repairs</span>
+            <span className={ui.REQ_ROW_V}>{optionSummary(it)}</span>
+          </div>
+          {photos > 0 ? (
+            <div className={ui.REQ_ROW}>
+              <span className={ui.REQ_ROW_L}>Photos</span>
+              <span className={ui.REQ_ROW_V}>{photos} attached</span>
+            </div>
+          ) : null}
+        </div>
+        {it.instruction ? (
+          <p className={ui.REQ_GROUP_NOTE}>
+            <span className="text-jdc-muted">Note: </span>
+            {it.instruction}
+          </p>
+        ) : null}
+      </div>
+    );
+  });
+}
 
 /**
  * The services in the order with the customer's preferences, bags and items.
@@ -85,7 +123,8 @@ export default function ServicesRequested({ items = [], sharedBags = 0, onRemove
                 {(Array.isArray(item?.preferencesDisplay) && item.preferencesDisplay.length > 0) ||
                 item?.additionalInstructions ? (
                   <div className={ui.REQ_PREFS}>
-                    {groupServicePrefs(item?.preferencesDisplay).map((group, gIdx) => (
+                    {isRepairCartRow(item) ? <RepairGarments items={item.repairItems} /> : null}
+                    {(isRepairCartRow(item) ? [] : groupServicePrefs(item?.preferencesDisplay)).map((group, gIdx) => (
                       <div key={`${idx}-${gIdx}`} className={ui.REQ_GROUP}>
                         {group.title && (
                           <div className={ui.REQ_GROUP_HEAD}>
@@ -113,7 +152,7 @@ export default function ServicesRequested({ items = [], sharedBags = 0, onRemove
                     ))}
                     {item?.additionalInstructions && (
                       <div className={ui.REQ_PREF}>
-                        <span className={ui.REQ_PREF_L}>Instructions</span>
+                        <span className={ui.REQ_PREF_L}>{isRepairCartRow(item) ? "Service note" : "Instructions"}</span>
                         <span className={ui.REQ_PREF_V}>{item?.additionalInstructions}</span>
                       </div>
                     )}

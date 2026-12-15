@@ -13,7 +13,21 @@ import {
 } from "@/app/store/services/api";
 import { addToast, useDisclosure } from "@heroui/react";
 import { useDispatch, useSelector } from "react-redux";
-import { setDriverTip, setFrequency, clearCartData } from "@/app/store/slices/cartItemSlice";
+import { setDriverTip, setFrequency, clearCartData, updatePreference } from "@/app/store/slices/cartItemSlice";
+import {
+  buildRepairItemsPayload,
+  isRepairCartRow,
+  linesWithPendingPhotos,
+  repairServiceLine,
+  withUploadedPhotos,
+} from "../../../../utilities/repairBooking";
+import {
+  clearRepairPhotos,
+  getRepairPhotos,
+  pendingRepairPhotoCount,
+  setRepairPhotos,
+} from "../../../../utilities/repairPhotos";
+import { uploadRepairImages } from "../../../../utilities/repairApi";
 import { formatDate, to24Hour } from "../../../../utilities/ConversionFunction";
 import PageShell from "../../../../components/ds/PageShell";
 import StripeCheckout from "../../../../utilities/StripeCheckout";
@@ -466,8 +480,46 @@ export default function Payment() {
     });
   };
 
+  // Repair photos are uploaded before payment and the booking (as in the app), so a card
+  // is never charged when the upload fails. Their server paths are saved on the garment
+  // lines in the cart, so trying again does not upload them twice.
+  // @returns the cart with every repair photo uploaded; throws when an upload fails
+  const [isUploadingRepairPhotos, setIsUploadingRepairPhotos] = useState(false);
+  const uploadPendingRepairPhotos = async () => {
+    let cart = preferencesData || [];
+    const pending = linesWithPendingPhotos(cart, pendingRepairPhotoCount);
+    if (!pending.length) return cart;
+    setIsUploadingRepairPhotos(true);
+    try {
+      for (const { serviceId, localId } of pending) {
+        const urls = await uploadRepairImages(getRepairPhotos(localId));
+        const row = cart.find((r) => r.serviceId === serviceId);
+        const repairItems = row.repairItems.map((it) => (it.localId === localId ? withUploadedPhotos(it, urls) : it));
+        cart = cart.map((r) => (r.serviceId === serviceId ? { ...r, repairItems } : r));
+        dispatch(updatePreference({ serviceId, data: { repairItems } }));
+        setRepairPhotos(localId, []);
+      }
+      return cart;
+    } finally {
+      setIsUploadingRepairPhotos(false);
+    }
+  };
+  const repairPhotosReady = async () => {
+    try {
+      await uploadPendingRepairPhotos();
+      return true;
+    } catch (e) {
+      addToast({ title: "Could not upload repair photos. Try again.", description: e?.message, color: "danger" });
+      return false;
+    }
+  };
+
   const handleCreateBooking = async (payData) => {
     try {
+      // normally done already by Place order; Apple / Google Pay comes straight here
+      const cartForBooking = isRescheduleFlow ? preferencesData : await uploadPendingRepairPhotos().catch((e) => {
+        throw new Error(`Could not upload repair photos. Try again.${e?.message ? ` (${e.message})` : ""}`);
+      });
       const flattenedPreferences =
         preferencesData
           ?.filter(
@@ -584,9 +636,11 @@ export default function Payment() {
         dropOffAddressId: null,
         pickUpAddressId: null,
         preferencesArray: flattenedPreferences,
-        services: preferencesData
+        services: cartForBooking
           ?.filter((item) => item?.serviceId)
           ?.map((item) => {
+            // repairs / alterations: items = all pieces, no bags (as in the app)
+            if (isRepairCartRow(item)) return repairServiceLine(item);
             const extra = (item.additionalInstructions || "").trim();
             const bags = !useSharedBags
               ? parseQuantityCount(item.bagsCount)
@@ -606,6 +660,9 @@ export default function Payment() {
           }, 0);
           return fromPrefs > 0 ? fromPrefs : undefined;
         })(),
+        ...(buildRepairItemsPayload(cartForBooking).length
+          ? { repairItems: buildRepairItemsPayload(cartForBooking) }
+          : {}),
         totalBags: resolvedTotalBags,
         sameBagForAllServices: useSharedBags,
         tipAmount: Number.isFinite(driverTip) ? driverTip : 0,
@@ -683,6 +740,7 @@ export default function Payment() {
           router.replace(doneUrlRef.current);
         } else {
           clearPendingCollectionPhotos();
+          clearRepairPhotos();
           setPayOpen(false);
           setOrderDone(true);
           // show the confirmation briefly, then open the new order's details
@@ -750,7 +808,8 @@ export default function Payment() {
   };
   // The bags / items check runs first, before the card details or cash confirmation,
   // so the customer can go back and add them instead of meeting it after typing a card.
-  const placeOrder = () => {
+  const placeOrder = async () => {
+    if (!(await repairPhotosReady())) return;
     if (paymentType === "cash") {
       runWithBagsCheck(() => {
         setCashOpen(true);
@@ -763,7 +822,7 @@ export default function Payment() {
     }
     submitCard();
   };
-  const orderBusy = isCashBooking || stripeProcessing;
+  const orderBusy = isCashBooking || stripeProcessing || isUploadingRepairPhotos;
 
   return (
     <>

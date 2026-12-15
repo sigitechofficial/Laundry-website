@@ -3,6 +3,9 @@
 import { Drawer, DrawerContent, DrawerHeader, DrawerBody } from "@heroui/react";
 import { useEffect, useState } from "react";
 import DrawerItem from "./DrawerItem";
+import AccountMenuItem from "./AccountMenuItem";
+import { getOutstandingFees } from "../utilities/accountApi";
+import { parseFees } from "../utilities/accountFormat";
 import Icon from "./ds/Icon";
 import { useRouter, useSearchParams } from "next/navigation";
 import { addToast } from "@heroui/react";
@@ -119,6 +122,22 @@ export default function CustomDrawer({
     };
   }, [isOpen]); // Re-check when drawer opens/closes
 
+  // Unpaid fees total, shown in red beside "Unpaid fees" when something is owed (as in the app).
+  const [feesOwed, setFeesOwed] = useState("");
+  useEffect(() => {
+    if (!isOpen || !token) return;
+    let live = true;
+    getOutstandingFees()
+      .then(({ data }) => {
+        const fees = parseFees(data);
+        if (live) setFeesOwed(fees.owed ? fees.totalText : "");
+      })
+      .catch(() => {}); // the row still opens the tab, which shows its own error
+    return () => {
+      live = false;
+    };
+  }, [isOpen, token]);
+
   useEffect(() => {
     // Also update token when drawer opens to catch logout from same tab
     if (isOpen && typeof window !== "undefined") {
@@ -148,11 +167,15 @@ export default function CustomDrawer({
     return `${cc.startsWith("+") ? cc : `+${cc}`} ${num}`;
   })();
 
-  // Only destinations that exist; Payment methods / Country / Language have no page yet.
+  // Only destinations that exist; Country / Language have no page yet.
+  // proto: the icon is from the ProtoIcon set (AccountMenuItem) instead of ds/Icon.
   const accountItems = [
     { icon: "history", text: "Order history", href: "/profile?tab=order-history" },
     { icon: "pauseCircle", text: "On hold bookings", href: "/profile?tab=on-hold-bookings" },
     { icon: "repeat", text: "Recurring service", href: "/profile?tab=recurring-service" },
+    { icon: "card", proto: true, text: "Payment methods", href: "/profile?tab=payment-methods" },
+    { icon: "wallet", proto: true, text: "Credit & cashback", href: "/profile?tab=credit" },
+    { icon: "receipt", proto: true, text: "Unpaid fees", href: "/profile?tab=unpaid-fees", trailing: feesOwed, danger: true },
     { icon: "userCircle", text: "My account", href: "/profile?tab=my-account" },
     { icon: "addressBook", text: "My addresses", href: "/profile?tab=my-addresses" },
     { icon: "bell", text: "Notifications", href: "/profile?tab=notifications" },
@@ -225,9 +248,20 @@ export default function CustomDrawer({
         <DrawerBody className="thin-scroll px-3 pb-6 pt-3">
           {bodyContent || (
             <nav aria-label="Account">
-              {accountItems.map((item) => (
-                <DrawerItem key={item.text} icon={item.icon} text={item.text} onClick={() => handleNavigate(item.href)} />
-              ))}
+              {accountItems.map((item) =>
+                item.proto ? (
+                  <AccountMenuItem
+                    key={item.text}
+                    icon={item.icon}
+                    text={item.text}
+                    trailing={item.trailing}
+                    trailingClassName={item.danger ? "text-jdc-danger" : undefined}
+                    onClick={() => handleNavigate(item.href)}
+                  />
+                ) : (
+                  <DrawerItem key={item.text} icon={item.icon} text={item.text} onClick={() => handleNavigate(item.href)} />
+                )
+              )}
 
               <p className="mx-2 mb-0.5 mt-3 border-t border-jdc-line px-2 pb-1.5 pt-3.5 text-xs font-bold uppercase tracking-[0.06em] text-jdc-muted">
                 Quick links

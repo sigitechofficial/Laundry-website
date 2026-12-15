@@ -60,6 +60,9 @@ import {
   WASH_BLEED_DISCLAIMER_TEXT,
 } from "../../../../utilities/washBleedDisclaimer";
 import { currencyFromResponse, formatPrice } from "../../../../utilities/formatPrice";
+import RepairPicker from "../../../../components/repairs/RepairPicker";
+import { isRepairService } from "../../../../utilities/repairBooking";
+import { setRepairPhotos } from "../../../../utilities/repairPhotos";
 
 const parseQuantityCount = (value) => {
   const parsed = parseInt(String(value ?? "").replace(/\D/g, ""), 10);
@@ -1018,6 +1021,17 @@ export default function Order() {
     onClose();
   }
 
+  // Repairs / alterations picker (components/repairs/RepairPicker.jsx): the service being edited
+  const [repairService, setRepairService] = useState(null);
+  const repairCartRow = repairService
+    ? preferencesData.find((p) => Number(p?.serviceId) === Number(repairService.id))
+    : null;
+  const removeService = (id) => {
+    const row = preferencesData.find((p) => Number(p?.serviceId) === Number(id));
+    (row?.repairItems || []).forEach((it) => setRepairPhotos(it.localId, []));
+    dispatch(removePreference(id));
+  };
+
   // Editing a service already in the order: show "Remove service" and "Update".
   const removable = preferencesData.some((p) => Number(p?.serviceId) === Number(currentServiceId));
 
@@ -1074,6 +1088,11 @@ export default function Order() {
                             <CategoryCard
                               key={item?.id}
                               onClick={() => {
+                                // Repairs / alterations: garment picker instead of preferences (as in the app)
+                                if (isRepairService(item?.name)) {
+                                  setRepairService({ id: item?.id, name: item?.name });
+                                  return;
+                                }
                                 setCurrentServiceId(item?.id);
                                 setModal((m) => ({ ...m, modType: "servicePreferences" }));
                                 if (openModalTimeoutRef.current) {
@@ -1213,7 +1232,7 @@ export default function Order() {
                     <ServicesRequested
                       items={preferencesData || []}
                       sharedBags={sharedBagsApply ? parseQuantityCount(orderData?.totalBags) : 0}
-                      onRemove={(id) => dispatch(removePreference(id))}
+                      onRemove={removeService}
                     >
                       <p className={ui.REQ_NOTE}>
                         <ProtoIcon name="shield" size={16} />
@@ -1687,6 +1706,32 @@ export default function Order() {
                   </button>
                 </div>
           </Dialog>
+
+          <RepairPicker
+            open={Boolean(repairService)}
+            service={repairService}
+            existing={repairCartRow}
+            lat={collectionLat}
+            lng={collectionLng}
+            formatMoney={(v) => formatPrice(v, catalogCurrency)}
+            onClose={() => setRepairService(null)}
+            onSave={(row) => {
+              const wasAdded = Boolean(repairCartRow);
+              dispatch(updatePreference({ serviceId: repairService.id, data: row }));
+              setRepairService(null);
+              addToast({ title: wasAdded ? "Repair details updated" : "Repair service added", color: "success" });
+            }}
+            onRemove={
+              repairCartRow
+                ? () => {
+                    const nm = repairService?.name || "Service";
+                    removeService(repairService.id);
+                    setRepairService(null);
+                    addToast({ title: `${nm} removed`, color: "success" });
+                  }
+                : undefined
+            }
+          />
 
           <ServiceBar
             count={preferencesData?.length || 0}

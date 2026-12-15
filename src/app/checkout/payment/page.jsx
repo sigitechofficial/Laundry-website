@@ -927,7 +927,7 @@ export default function Payment() {
                             </span>
                             <span className="min-w-0 flex-1 max-[720px]:w-full max-[720px]:pr-0 [&>b]:block [&>b]:text-[15px] [&>b]:text-jdc-navy max-[720px]:[&>b]:text-[14.5px]">
                               <b>Cash</b>
-                              <small className="mt-0.5 hidden text-[13px] leading-[1.4] text-jdc-muted max-[720px]:text-[12px] max-[720px]:leading-[1.35]">Pay on collection &mdash; nothing now</small>
+                              <small className="mt-0.5 hidden text-[13px] leading-[1.4] text-jdc-muted max-[720px]:text-[12px] max-[720px]:leading-[1.35]">Pay on delivery &mdash; nothing now</small>
                             </span>
                             <span className={cx("flex h-[22px] w-[22px] flex-none items-center justify-center rounded-[50%] border-[1.5px] border-jdc-line text-white [transition:background_0.2s,border-color_0.2s] max-[720px]:static max-[720px]:h-5 max-[720px]:w-5 [&_svg]:opacity-0 [&_svg]:transition-opacity [&_svg]:duration-200", paymentType === "cash" && "border-jdc-blue bg-jdc-blue [&_svg]:opacity-100")}>
                               <ProtoIcon name="tick" size={16} />
@@ -1223,7 +1223,7 @@ export default function Payment() {
                           ) : null}
                           {paymentType === "cash" ? (
                             <div className="flex justify-between gap-4 p-0 text-[14.5px] text-jdc-muted [&>span:last-child]:font-medium [&>span:last-child]:text-jdc-text">
-                              <span>Pay on collection</span>
+                              <span>Pay on delivery</span>
                               <span>
                                 {currencySymbol}
                                 {cashEstimateDue.toFixed(2)}
@@ -1507,7 +1507,7 @@ export default function Payment() {
                     {currencySymbol}
                     {cashEstimateDue.toFixed(2)}
                   </b>{" "}
-                  in cash when we collect &mdash; nothing is charged now.
+                  in cash when we deliver &mdash; nothing is charged now.
                 </p>
                 <div className="mt-[22px] flex gap-3">
                   <button

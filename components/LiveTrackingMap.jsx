@@ -23,7 +23,7 @@ import {
   svgUrl,
   vanSvg,
 } from "../utilities/liveTrackingGeo";
-import { hidesDriver, roundText } from "../utilities/driverRound";
+import { endedText, hidesDriver, roundText } from "../utilities/driverRound";
 import { useGoogleMaps } from "../utilities/GoogleMapsProvider";
 import {
   getLiveTrackingDatabase,
@@ -150,6 +150,8 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   const [agentPos, setAgentPos] = useState(null);
   // Stops before this one (backend utils/driverRound.js); null from servers without it.
   const [queue, setQueue] = useState(null);
+  // Set once the trip ends while the map is open.
+  const [closeReason, setCloseReason] = useState(null);
   const lastFollowAtRef = useRef(0);
   const lastFitVanRef = useRef(null);
 
@@ -291,7 +293,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
           const nextActive = val.active === true;
           setIsActive((was) => {
             if (was && !nextActive) {
-              setBanner("Your driver has arrived / trip ended");
+              setCloseReason(val.closeReason ?? "ended");
               if (staleTimerRef.current) {
                 clearInterval(staleTimerRef.current);
                 staleTimerRef.current = null;
@@ -301,6 +303,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
           });
           setIsEnabled(nextActive);
           setQueue(val.queue ?? null);
+          if (nextActive) setCloseReason(null);
           if (val.leg) setLeg(String(val.leg));
           if (val.agent?.name) setAgentName(String(val.agent.name));
           const dest = val.destination;
@@ -621,7 +624,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
               told ? "bg-[#0278FE]" : isStale && !ended ? "bg-amber-500" : "bg-emerald-500"
             }`}
           />
-          <p className="font-sf text-sm text-gray-900 font-medium">{told ? told.title : banner}</p>
+          <p className="font-sf text-sm text-gray-900 font-medium">{told ? told.title : ended && closeReason ? endedText(closeReason) : banner}</p>
         </div>
         {told ? (
           <div className="mt-2.5">

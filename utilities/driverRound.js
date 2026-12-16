@@ -41,3 +41,12 @@ export function roundText(queue) {
       return null;
   }
 }
+
+/** What to say once the trip is over; `closeReason` as the server closed it. */
+export function endedText(closeReason) {
+  const reason = String(closeReason ?? "");
+  if (/arrived|status_(5|6|7|14|16|17)$/.test(reason)) return "Your driver has arrived";
+  if (/cancel|status_19$/.test(reason)) return "This order was cancelled";
+  if (/hold|status_(18|24)$/.test(reason)) return "This order is on hold";
+  return "Live tracking ended";
+}

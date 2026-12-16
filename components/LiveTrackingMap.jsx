@@ -23,6 +23,7 @@ import {
   svgUrl,
   vanSvg,
 } from "../utilities/liveTrackingGeo";
+import { hidesDriver, roundText } from "../utilities/driverRound";
 import { useGoogleMaps } from "../utilities/GoogleMapsProvider";
 import {
   getLiveTrackingDatabase,
@@ -56,6 +57,14 @@ function bannerForReason(reason) {
     default:
       return "Live tracking is available once your driver is on the way.";
   }
+}
+
+function driverLine(leg, ended, queue) {
+  if (ended) return leg === "delivery" ? "Your delivery" : "Your collection";
+  if (queue?.state === "scheduled" || queue?.state === "next") {
+    return leg === "delivery" ? "Bringing your laundry" : "Collecting your laundry";
+  }
+  return leg === "delivery" ? "Out for delivery" : "Out for pickup";
 }
 
 /** Google does not turn picture markers, so the van is drawn already turned. */
@@ -139,6 +148,8 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   const [isEnabled, setIsEnabled] = useState(false);
   const [destination, setDestination] = useState(null);
   const [agentPos, setAgentPos] = useState(null);
+  // Stops before this one (backend utils/driverRound.js); null from servers without it.
+  const [queue, setQueue] = useState(null);
   const lastFollowAtRef = useRef(0);
   const lastFitVanRef = useRef(null);
 
@@ -202,33 +213,38 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
     }));
   }, []);
 
-  const van = useGlide(agentPos);
+  const ended = !loading && !isActive && !isEnabled;
+  // Not this customer's turn, or the trip is over: no van, no road, no ETA.
+  const driverHidden = ended || hidesDriver(queue);
+  const glided = useGlide(agentPos);
+  const van = driverHidden ? null : glided;
   const ahead = useMemo(
-    () => (route?.points.length > 1 ? remainingRoute(route.points, van) : []),
-    [route, van]
+    () => (!driverHidden && route?.points.length > 1 ? remainingRoute(route.points, van) : []),
+    [route, van, driverHidden]
   );
 
   /** Van and address both in view; close to the address, zoomed in on the van. */
   const fitBounds = useCallback(() => {
     const map = mapRef.current;
     if (!map || !window.google?.maps) return;
+    const shownPos = driverHidden ? null : agentPos;
     lastFollowAtRef.current = Date.now();
-    lastFitVanRef.current = agentPos;
-    if (agentPos && destination && distanceMeters(agentPos, destination) >= 120) {
+    lastFitVanRef.current = shownPos;
+    if (shownPos && destination && distanceMeters(shownPos, destination) >= 120) {
       const bounds = new window.google.maps.LatLngBounds();
-      bounds.extend(agentPos);
+      bounds.extend(shownPos);
       bounds.extend(destination);
       map.fitBounds(bounds, FIT_PADDING);
       return;
     }
-    const target = agentPos || destination;
+    const target = shownPos || destination;
     if (target) {
-      map.setZoom(agentPos && destination ? 17 : 15);
+      map.setZoom(shownPos && destination ? 17 : 15);
       map.panTo(target);
       // The order card covers the foot of the map: keep the van above it.
       map.panBy(0, 80);
     }
-  }, [agentPos, destination]);
+  }, [agentPos, destination, driverHidden]);
 
   const recenterOnAgent = useCallback(() => {
     followAgentRef.current = true;
@@ -264,9 +280,8 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
       unsubsRef.current.push(
         onValue(locationRef, (snap) => {
           const val = snap.val();
-          if (val && typeof val === "object") {
-            applyLocation(val);
-          }
+          if (val && typeof val === "object") applyLocation(val);
+          else setAgentPos(null);
         })
       );
       unsubsRef.current.push(
@@ -285,6 +300,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
             return nextActive;
           });
           setIsEnabled(nextActive);
+          setQueue(val.queue ?? null);
           if (val.leg) setLeg(String(val.leg));
           if (val.agent?.name) setAgentName(String(val.agent.name));
           const dest = val.destination;
@@ -300,7 +316,9 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
       unsubsRef.current.push(
         onValue(routeRef, (snap) => {
           const val = snap.val();
+          // Taken away when another stop comes first.
           if (val && typeof val === "object") applyRoute(val);
+          else setRoute(null);
         })
       );
       void root;
@@ -331,6 +349,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
       setIsEnabled(data.enabled === true);
       setIsActive(data.active === true);
       setLeg(data.leg ? String(data.leg) : "");
+      setQueue(data.queue ?? null);
 
       const dest = data.destination;
       if (dest) {
@@ -439,6 +458,12 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
     fitBounds();
   }, [agentPos, fitBounds]);
 
+  // Their turn came, or went: from the house to the van and back.
+  useEffect(() => {
+    if (followAgentRef.current) fitBounds();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [driverHidden]);
+
   useEffect(() => {
     checkStale();
   }, [agentPos, checkStale]);
@@ -460,8 +485,8 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   );
 
   // Counts down as the van moves; older driver apps send only the texts.
-  let etaText = route?.etaText ?? "";
-  let distanceText = route?.distanceText ?? "";
+  let etaText = driverHidden ? "" : route?.etaText ?? "";
+  let distanceText = driverHidden ? "" : route?.distanceText ?? "";
   if (route?.etaSeconds > 0 && route.meters > 0 && van && ahead.length > 1) {
     const left = pathLengthMeters(ahead);
     etaText = etaTextFor(
@@ -476,6 +501,9 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   const etaLine = [etaText && `ETA ${etaText}`, distanceText]
     .filter(Boolean)
     .join(" · ");
+
+  // Before their turn the card says where they are in the driver's round instead.
+  const told = ended || (queue?.state === "scheduled" && agentPos) ? null : roundText(queue);
 
   // Whole steps of 3 degrees: smooth to look at, without a new picture every frame.
   const vanHeading = van ? (Math.round(van.heading / 3) * 3) % 360 : 0;
@@ -590,11 +618,19 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
         <div className="flex items-center gap-2 mt-1.5">
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
-              isStale ? "bg-amber-500" : "bg-emerald-500"
+              told ? "bg-[#0278FE]" : isStale && !ended ? "bg-amber-500" : "bg-emerald-500"
             }`}
           />
-          <p className="font-sf text-sm text-gray-900 font-medium">{banner}</p>
+          <p className="font-sf text-sm text-gray-900 font-medium">{told ? told.title : banner}</p>
         </div>
+        {told ? (
+          <div className="mt-2.5">
+            {told.time ? (
+              <p className="font-sf font-semibold text-[15px] text-[#0278FE]">{told.time}</p>
+            ) : null}
+            <p className="font-sf text-[13px] text-gray-500 mt-1">{told.note}</p>
+          </div>
+        ) : null}
         {etaLine ? (
           <p className="font-sf font-semibold text-[15px] text-[#0278FE] mt-2.5">
             {etaLine}
@@ -609,7 +645,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
               {agentName || "Your driver"}
             </p>
             <p className="font-sf text-[13px] text-gray-500">
-              {leg === "delivery" ? "Out for delivery" : "Out for pickup"}
+              {driverLine(leg, ended, queue)}
             </p>
           </div>
         </div>

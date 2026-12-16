@@ -18,6 +18,7 @@ export const ROUTES = Object.freeze({
   contact: "/contact-us",
   helpCenter: "/help-center",
   support: "/support",
+  trackOrder: "/track-order",
   locations: "/locations",
   partner: "/become-partner",
   privacy: "/privacy-policy",
@@ -27,6 +28,7 @@ export const ROUTES = Object.freeze({
 export const MAIN_NAV = Object.freeze([
   { label: "Pricing", href: ROUTES.pricing },
   { label: "How it works", href: ROUTES.howItWorks },
+  { label: "Track order", href: ROUTES.trackOrder },
   { label: "Blog", href: ROUTES.blog },
   { label: "Contact us", href: ROUTES.contact },
 ]);
@@ -37,6 +39,7 @@ export const FOOTER_NAV = Object.freeze([
     links: [
       { label: "How it works", href: ROUTES.howItWorks },
       { label: "Prices & Services", href: ROUTES.pricing },
+      { label: "Track your order", href: ROUTES.trackOrder },
       { label: "Help centre", href: ROUTES.helpCenter },
     ],
   },

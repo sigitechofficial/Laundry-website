@@ -245,6 +245,13 @@ export const api = createApi({
     getCustomerCredit: builder.query({
       query: () => ({ url: "customer/credit", method: "GET" }),
     }),
+    // Who pays the booking payment of a card order: credit first, the card the rest.
+    getCreditBookingQuote: builder.query({
+      query: ({ zoneId, tipAmount = 0 }) => ({
+        url: `customer/credit/booking-quote?zoneId=${encodeURIComponent(zoneId)}&tipAmount=${encodeURIComponent(tipAmount)}`,
+        method: "GET",
+      }),
+    }),
     getPromotionOffers: builder.query({
       query: (zoneId) => ({
         url: `customer/promotions/offers?zoneId=${encodeURIComponent(zoneId)}`,
@@ -511,6 +518,7 @@ export const {
   useApplyCouponMutation,
   useGetPromotionOffersQuery,
   useGetCustomerCreditQuery,
+  useGetCreditBookingQuoteQuery,
   useGetAllOrdersQuery,
   useGetRecurringPlansQuery,
   useUpdateRecurringPlanMutation,

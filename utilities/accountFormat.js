@@ -119,7 +119,7 @@ export function parseCredit(data) {
     spendable,
     others: balances.filter((b) => b.currency.code !== spendable.currency.code && !isEmptyBalance(b)),
     expiryDays: Number.isFinite(Number(data?.expiryDays)) && Number(data?.expiryDays) > 0 ? Number(data.expiryDays) : null,
-    howItWorks: clean(data?.howItWorks) || "Cashback is added after delivery and used automatically on your next invoice.",
+    howItWorks: clean(data?.howItWorks) || "Your credit is used first on your next order. Your card only pays the rest.",
     total: Number(history.total) || 0,
     page: Number(history.page) || 1,
     entries: (Array.isArray(history.entries) ? history.entries : []).map((e) => creditEntry(e, entryCurrency(e?.currency))),

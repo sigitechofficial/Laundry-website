@@ -10,6 +10,7 @@ import {
   useGetServicesQuery,
   useGetPromotionOffersQuery,
   useGetCustomerCreditQuery,
+  useGetCreditBookingQuoteQuery,
 } from "@/app/store/services/api";
 import { addToast, useDisclosure } from "@heroui/react";
 import { useDispatch, useSelector } from "react-redux";
@@ -117,8 +118,8 @@ export default function Payment() {
   const { data: promotionOffersData } = useGetPromotionOffersQuery(promotionZoneId, {
     skip: promotionZoneId == null,
   });
-  // Customer credit (cashback): used automatically on the invoice. Display only.
-  const { data: creditData } = useGetCustomerCreditQuery();
+  // Customer credit: card orders use it first at booking (creditQuote below), cash orders on the bill.
+  const { data: creditData } = useGetCustomerCreditQuery(undefined, { refetchOnMountOrArgChange: true });
   const creditBalance = Number.parseFloat(creditData?.data?.balance) || 0;
   // Display only: offers are applied by the shop on the final invoice, never to Pay Now.
   const promotionOffers = useMemo(
@@ -388,6 +389,8 @@ export default function Payment() {
   const [cashOpen, setCashOpen] = useState(false);
   const [orderDone, setOrderDone] = useState(false);
   const [chargesOpen, setChargesOpen] = useState(false);
+  // { total, creditUsed, onCard } the server used for the order just placed
+  const [donePayment, setDonePayment] = useState(null);
   const [stripeProcessing, setStripeProcessing] = useState(false);
   const [tipOtherOpen, setTipOtherOpen] = useState(false);
   const [tipOtherActive, setTipOtherActive] = useState(false);
@@ -413,7 +416,18 @@ export default function Payment() {
     return Math.max(0, effectiveMin + serviceFee + driverTip);
   }, [minimumOrderCharge, serviceFee, driverTip]);
 
-  const payNowAmount = paymentType === "cash" ? 0 : payableTotal;
+  // Card orders: the customer's credit pays first, the card only the rest. The server works it
+  // out again when the order is placed.
+  const creditQuoteWanted = paymentType === "card" && !isRescheduleFlow && promotionZoneId != null;
+  const { currentData: creditQuoteData, isFetching: creditQuoteLoading } = useGetCreditBookingQuoteQuery(
+    { zoneId: promotionZoneId, tipAmount: driverTip },
+    { skip: !creditQuoteWanted, refetchOnMountOrArgChange: true }
+  );
+  const creditQuote = creditQuoteWanted ? creditQuoteData?.data : null;
+  const creditNow = Math.min(payableTotal, Number.parseFloat(creditQuote?.creditUsed) || 0);
+  const creditQuotePending = creditQuoteWanted && creditBalance > 0 && !creditQuote && creditQuoteLoading;
+
+  const payNowAmount = paymentType === "cash" ? 0 : Math.max(0, payableTotal - creditNow);
 
   const getMissingQuantityServices = useCallback(
     () =>
@@ -735,6 +749,7 @@ export default function Payment() {
         doneUrlRef.current = bookingId
           ? `/profile?tab=order-history&bookingId=${encodeURIComponent(bookingId)}`
           : "/profile?tab=order-history";
+        setDonePayment(response?.data?.bookingPayment ?? null);
         const paymentId = response?.data?.paymentId ?? response?.data?.payment_id ?? response?.data?.bookingPaymentId;
 
         const description = [
@@ -814,7 +829,15 @@ export default function Payment() {
   // Card orders: minimum order + service fee + tip are held when the order is placed and taken
   // when the driver sets off to collect; only the difference is charged later. Cash pays nothing now.
   const cardHold = paymentType === "card" && !isRescheduleFlow;
-  const holdText = chargesReady ? totalText : "The minimum order and service fee";
+  const totalReady = chargesReady && !creditQuotePending;
+  const holdText = totalReady ? totalText : "The minimum order and service fee";
+  // What happens to the card, in one or two sentences ({ creditUsed, onCard } of this order).
+  const cardPaymentText = (creditUsed, onCard, when = "when you place the order") => {
+    if (!(creditUsed > 0)) return `${holdText} is held on your card ${when}, and taken when our driver sets off to collect.`;
+    const credit = `${currencySymbol}${creditUsed.toFixed(2)}`;
+    if (!(onCard > 0)) return `${credit} of your credit pays for this now. Nothing is held on your card; it is only used if your final bill is higher.`;
+    return `${credit} of your credit is used first. The other ${currencySymbol}${onCard.toFixed(2)} is held on your card ${when}, and taken when our driver sets off to collect.`;
+  };
   const openCard = (forPlace) => {
     setPayForPlace(Boolean(forPlace));
     setPayOpen(true);
@@ -881,7 +904,11 @@ export default function Payment() {
                     {isRescheduleFlow
                       ? "Please wait while we submit your reschedule request…"
                       : cardHold
-                        ? "We hold the minimum order and service fee on your card now, and take it when our driver sets off to collect."
+                        ? creditNow > 0
+                          ? payNowAmount > 0
+                            ? "Your credit pays first. We hold only the rest on your card now, and take it when our driver sets off to collect."
+                            : "Your credit pays for this now. Add a card in case your final bill is higher."
+                          : "We hold the minimum order and service fee on your card now, and take it when our driver sets off to collect."
                         : "Nothing is taken now. You pay after we weigh your items."}
                   </p>
                 </div>
@@ -960,7 +987,7 @@ export default function Payment() {
                           </span>
                           <span>
                             {cardHold
-                              ? `${holdText} is held on your card when you place the order, and taken when our driver sets off to collect.`
+                              ? cardPaymentText(creditNow, payNowAmount)
                               : "You’ll pay nothing when placing the order."}
                           </span>
                         </li>
@@ -1152,8 +1179,10 @@ export default function Payment() {
                         ) : null}
                         {creditBalance > 0 ? (
                           <p className="mx-0 mb-0 mt-2.5 text-[13px] leading-[1.45] text-jdc-muted">
-                            <b>You have {currencySymbol}{creditBalance.toFixed(2)} credit.</b> Used automatically on your
-                            invoice. Pay now stays the same.
+                            <b>You have {currencySymbol}{creditBalance.toFixed(2)} credit.</b>{" "}
+                            {paymentType === "cash" || (creditQuote && !creditQuote.enabled)
+                              ? "It comes off your final bill automatically."
+                              : "It is used first; your card only pays the rest."}
                           </p>
                         ) : null}
                         {promotionOffers.length > 0 ? (
@@ -1221,6 +1250,12 @@ export default function Payment() {
                               </span>
                             </div>
                           ) : null}
+                          {creditNow > 0 ? (
+                            <div className="flex justify-between gap-4 p-0 text-[14.5px] text-jdc-muted [&>span:last-child]:font-medium [&>span:last-child]:text-jdc-text">
+                              <span>Paid with your credit</span>
+                              <span id="coCreditVal" className="font-bold text-[#1A7F43]">-{currencySymbol}{creditNow.toFixed(2)}</span>
+                            </div>
+                          ) : null}
                           {paymentType === "cash" ? (
                             <div className="flex justify-between gap-4 p-0 text-[14.5px] text-jdc-muted [&>span:last-child]:font-medium [&>span:last-child]:text-jdc-text">
                               <span>Pay on delivery</span>
@@ -1234,7 +1269,7 @@ export default function Payment() {
                             <span>
                               Pay now {paymentType === "cash" ? null : <small>incl. tax</small>}
                             </span>
-                            <b id="coTotal">{chargesReady ? totalText : chargesError ? "–" : <BoneText className="h-6 w-20" />}</b>
+                            <b id="coTotal">{totalReady ? totalText : chargesError ? "–" : <BoneText className="h-6 w-20" />}</b>
                           </div>
                           {chargesError && !chargesReady ? (
                             <p className="m-0 mt-2 flex flex-wrap items-center gap-x-2 text-[13.5px] text-[#C0392B]" role="alert">
@@ -1273,7 +1308,9 @@ export default function Payment() {
                         <ProtoIcon name="shield" size={16} />
                         <span>
                           {cardHold
-                            ? `${holdText} is held on your card now. Your total is confirmed after your items are checked and weighed.`
+                            ? creditNow > 0 && !(payNowAmount > 0)
+                              ? "Your credit covers this payment. Your total is confirmed after your items are checked and weighed."
+                              : `${holdText} is held on your card now. Your total is confirmed after your items are checked and weighed.`
                             : "You pay nothing now — the total is confirmed after your items are checked and weighed."}
                         </span>
                       </p>
@@ -1430,7 +1467,7 @@ export default function Payment() {
                 label={
                   <span className={cx(ui.BAR_TXT, ui.BAR_TXT_TOTAL)}>
                     <small>Pay now</small>
-                    <strong id="coBarTotal">{chargesReady ? totalText : chargesError ? "–" : <BoneText className="h-6 w-20" />}</strong>
+                    <strong id="coBarTotal">{totalReady ? totalText : chargesError ? "–" : <BoneText className="h-6 w-20" />}</strong>
                   </span>
                 }
                 goText={orderBusy ? "Placing order…" : "Place order"}
@@ -1455,7 +1492,7 @@ export default function Payment() {
                     setModal={setModal}
                     modal={modal}
                     booking={handleCreateBooking}
-                    totalAmount={payableTotal}
+                    totalAmount={payNowAmount}
                     onOpen={() => {}}
                     customerId={customerId}
                     beforePay={handleBeforePay}
@@ -1466,7 +1503,7 @@ export default function Payment() {
                   />
                   <p className="mx-0 mb-0 mt-0.5 flex items-start gap-2 text-[13px] leading-[1.5] text-jdc-muted [&>svg]:mt-px [&>svg]:flex-none [&>svg]:text-[#8A93A6]">
                     <ProtoIcon name="lock" size={15} />
-                    <span>Payments are processed securely by Stripe. {holdText} is held when you place the order, and taken when our driver sets off to collect.</span>
+                    <span>Payments are processed securely by Stripe. {cardPaymentText(creditNow, payNowAmount)}</span>
                   </p>
                 </div>
                 <div className={ui.MODAL_FOOT}>
@@ -1488,7 +1525,7 @@ export default function Payment() {
                     }}
                   >
                     {stripeProcessing ? <span className={ui.SPIN} aria-hidden="true" /> : null}
-                    {stripeProcessing ? "Placing order…" : payForPlace ? "Pay & place order" : "Save card"}
+                    {stripeProcessing ? "Placing order…" : payForPlace ? (payNowAmount > 0 ? "Pay & place order" : "Place order") : "Save card"}
                     <ProtoIcon name="arrow" size={18} />
                   </button>
                 </div>
@@ -1543,7 +1580,9 @@ export default function Payment() {
                 <h3 id="doneTitle">Order placed successfully</h3>
                 <p>Thanks! We&rsquo;ll confirm your pickup by text.{" "}
                   {cardHold
-                    ? `${holdText} is held on your card and taken when our driver sets off to collect.`
+                    ? donePayment
+                      ? cardPaymentText(Number(donePayment.creditUsed) || 0, Number(donePayment.onCard) || 0, "now")
+                      : cardPaymentText(creditNow, payNowAmount, "now")
                     : "Nothing is charged until your items are checked and weighed."}
                 </p>
                 <p className="!mt-3 !text-[13.5px]">Taking you to your order&hellip;</p>

@@ -798,9 +798,15 @@ export default function OrderHistory() {
       promotionSummary?.cashback && typeof promotionSummary.cashback === "object"
         ? promotionSummary.cashback
         : null;
+    // Credit that came off the bill. Credit that paid at booking is shown under "Paid at booking".
+    const creditAtBooking = Number(displayPaidAtBooking?.creditUsed) || 0;
+    const creditOnBill = Number.parseFloat(
+      promotionSummary?.creditUsed?.onInvoice ?? promotionSummary?.creditUsed?.amount
+    );
+    const creditReturned = Number.parseFloat(promotionSummary?.creditUsed?.returned) || 0;
     const creditUsed =
-      promotionSummary?.creditUsed && Number.parseFloat(promotionSummary.creditUsed.amount) > 0
-        ? promotionSummary.creditUsed
+      promotionSummary?.creditUsed && creditOnBill > 0
+        ? { ...promotionSummary.creditUsed, amount: creditOnBill }
         : null;
     const showPromotions =
       Boolean(promotionSummary) &&
@@ -1482,11 +1488,11 @@ export default function OrderHistory() {
                     </p>
                   </div>
                 ) : null}
-                {creditUsed && Number.parseFloat(creditUsed.returned) > 0 ? (
+                {creditUsed && !(creditAtBooking > 0) && creditReturned > 0 ? (
                   <div className="flex justify-between items-center gap-4">
                     <p className="text-sm text-green-900">Credit returned (refund)</p>
                     <p className="text-sm font-semibold text-green-900">
-                      +{formatBillingLine(Number.parseFloat(creditUsed.returned))}
+                      +{formatBillingLine(creditReturned)}
                     </p>
                   </div>
                 ) : null}
@@ -1537,6 +1543,26 @@ export default function OrderHistory() {
                     {formatBillingLine(displayPaidAtBooking.totalPaid)}
                   </p>
                 </div>
+                {creditAtBooking > 0 ? (
+                  <>
+                    <div className="flex justify-between items-center gap-4">
+                      <p className="text-sm text-emerald-800">Paid with your credit</p>
+                      <p className="text-sm shrink-0 text-emerald-900">{formatBillingLine(creditAtBooking)}</p>
+                    </div>
+                    <div className="flex justify-between items-center gap-4">
+                      <p className="text-sm text-emerald-800">Paid by card</p>
+                      <p className="text-sm shrink-0 text-emerald-900">
+                        {formatBillingLine(displayPaidAtBooking.cardPaid)}
+                      </p>
+                    </div>
+                    {creditReturned > 0 ? (
+                      <div className="flex justify-between items-center gap-4">
+                        <p className="text-sm text-emerald-800">Back in your credit</p>
+                        <p className="text-sm shrink-0 text-emerald-900">+{formatBillingLine(creditReturned)}</p>
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
                 {displayPaidAtBooking?.label ? (
                   <p className="text-xs text-emerald-700">{displayPaidAtBooking.label}</p>
                 ) : null}

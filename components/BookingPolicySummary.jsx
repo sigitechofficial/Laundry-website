@@ -138,6 +138,13 @@ export function CancellationSummaryCard({
                   </span>
                 </p>
               ) : null}
+              {Number(feePreview.refundSplit?.creditReturned) > 0 ? (
+                <p className="text-xs text-gray-600">
+                  {Number(feePreview.refundSplit.refundToCard) > 0
+                    ? `${formatMoney(feePreview.refundSplit.refundToCard, feePreview.currency)} to your card and ${formatMoney(feePreview.refundSplit.creditReturned, feePreview.currency)} back to your credit.`
+                    : `${formatMoney(feePreview.refundSplit.creditReturned, feePreview.currency)} goes back to your credit.`}
+                </p>
+              ) : null}
               {feePreview.message ? (
                 <p className="text-xs text-gray-600">{feePreview.message}</p>
               ) : null}

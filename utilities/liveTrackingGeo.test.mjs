@@ -9,6 +9,7 @@ import {
   pathLengthMeters,
   remainingRoute,
   scaledEtaSeconds,
+  validPoint,
   vanSvg,
 } from "./liveTrackingGeo.js";
 
@@ -40,4 +41,11 @@ test("the van turns the short way and points where it drives", () => {
   assert.equal(lerpHeading(350, 10, 0.5), 0);
   assert.ok(Math.abs(bearingDegrees({ lat: 51.5, lng: -0.1 }, { lat: 51.5, lng: 0 }) - 90) < 0.1);
   assert.match(vanSvg(90), /rotate\(90\)/);
+});
+
+test("a place without a position is not 0,0 in the Atlantic", () => {
+  assert.deepEqual(validPoint({ lat: "51.5", lng: -0.1 }), { lat: 51.5, lng: -0.1 });
+  for (const bad of [null, undefined, {}, { lat: null, lng: null }, { lat: "", lng: "" }, { lat: 0, lng: 0 }, { lat: "abc", lng: 1 }, { lat: 91, lng: 1 }, { lat: 51, lng: 999 }]) {
+    assert.equal(validPoint(bad), null, JSON.stringify(bad));
+  }
 });

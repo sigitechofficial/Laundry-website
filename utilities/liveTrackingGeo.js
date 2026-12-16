@@ -7,6 +7,18 @@ const rad = (deg) => (deg * Math.PI) / 180;
 export const JDC_NAVY = "#031443";
 export const JDC_BLUE = "#0278FE";
 
+/**
+ * { lat, lng } from a server's value, or null when there is no real place in it: an address
+ * without a position comes as nulls, which Number() would turn into 0,0 in the Atlantic.
+ */
+export function validPoint(raw) {
+  if (raw?.lat == null || raw?.lng == null || raw.lat === "" || raw.lng === "") return null;
+  const lat = Number(raw.lat);
+  const lng = Number(raw.lng);
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180) || (lat === 0 && lng === 0)) return null;
+  return { lat, lng };
+}
+
 /** Great-circle distance in metres. */
 export function distanceMeters(a, b) {
   const dLat = rad(b.lat - a.lat);

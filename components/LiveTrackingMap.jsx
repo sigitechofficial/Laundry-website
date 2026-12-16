@@ -21,6 +21,7 @@ import {
   remainingRoute,
   scaledEtaSeconds,
   svgUrl,
+  validPoint,
   vanSvg,
 } from "../utilities/liveTrackingGeo";
 import { endedText, hidesDriver, roundText } from "../utilities/driverRound";
@@ -59,6 +60,23 @@ function bannerForReason(reason) {
   }
 }
 
+const UNAVAILABLE = "Live tracking is temporarily unavailable. Please try again in a moment.";
+
+/** What went wrong in the customer's words; the server's own text can be technical. */
+function errorText(e) {
+  switch (e?.status ?? e?.originalStatus) {
+    case 401:
+      return "Please sign in again to track your driver.";
+    case 403:
+    case 404:
+      return "You do not have access to track this order";
+    case "FETCH_ERROR":
+      return "We could not connect. Please check your internet and try again.";
+    default:
+      return UNAVAILABLE;
+  }
+}
+
 function driverLine(leg, ended, queue) {
   if (ended) return leg === "delivery" ? "Your delivery" : "Your collection";
   if (queue?.state === "scheduled" || queue?.state === "next") {
@@ -93,11 +111,15 @@ function useGlide(fix) {
   const lastFixAtRef = useRef(null);
 
   useEffect(() => {
-    if (!fix) return undefined;
     const put = (next) => {
       shownRef.current = next;
       setShown(next);
     };
+    // Taken away: the old van does not stay behind, nor glide from there to the next fix.
+    if (!fix) {
+      put(null);
+      return undefined;
+    }
     const from = shownRef.current;
     const now = performance.now();
     const sinceLast = lastFixAtRef.current == null ? 1000 : now - lastFixAtRef.current;
@@ -136,6 +158,9 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   const tokenTimerRef = useRef(null);
   const followAgentRef = useRef(true);
   const lastLocationAtRef = useRef(null);
+  const tripOverRef = useRef(false);
+  // Goes up on every close and restart, so a start still waiting for an answer knows it is over.
+  const runRef = useRef(0);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -162,6 +187,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
           preserve &&
           (preserve.includes("arrived") ||
             preserve.includes("ended") ||
+            preserve.includes("is available once") ||
             preserve.includes("cancelled") ||
             preserve.includes("on hold") ||
             preserve.includes("failed"))
@@ -191,12 +217,17 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
     );
   }, [isActive, isEnabled, leg, updateStatusBanner]);
 
+  // The timer outlives the render it started in: it always asks the newest check.
+  const checkStaleRef = useRef(checkStale);
+  useEffect(() => {
+    checkStaleRef.current = checkStale;
+  }, [checkStale]);
+
   const applyLocation = useCallback((raw) => {
-    const lat = Number(raw?.lat);
-    const lng = Number(raw?.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const point = validPoint(raw);
+    if (!point) return;
     const heading = raw?.heading == null ? NaN : Number(raw.heading);
-    setAgentPos({ lat, lng, heading: heading >= 0 ? heading : null });
+    setAgentPos({ ...point, heading: heading >= 0 ? heading : null });
     const updatedAt = Number(raw?.updatedAt);
     lastLocationAtRef.current = Number.isFinite(updatedAt)
       ? new Date(updatedAt)
@@ -254,6 +285,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   }, [fitBounds]);
 
   const cleanupListeners = useCallback(() => {
+    runRef.current += 1;
     unsubsRef.current.forEach((fn) => {
       try {
         fn();
@@ -278,43 +310,38 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
       const locationRef = ref(db, `${rtdbPath}/location`);
       const metaRef = ref(db, `${rtdbPath}/meta`);
       const routeRef = ref(db, `${rtdbPath}/route`);
+      // Firebase stops listening for good once it refuses a read.
+      // After the trip that is expected (the session is cleared), and the card says how it ended.
+      const refused = () => {
+        if (!tripOverRef.current) setError(UNAVAILABLE);
+      };
 
       unsubsRef.current.push(
         onValue(locationRef, (snap) => {
           const val = snap.val();
           if (val && typeof val === "object") applyLocation(val);
-          else setAgentPos(null);
-        })
+          else {
+            lastLocationAtRef.current = null;
+            setAgentPos(null);
+          }
+        }, refused)
       );
       unsubsRef.current.push(
         onValue(metaRef, (snap) => {
           const val = snap.val();
           if (!val || typeof val !== "object") return;
           const nextActive = val.active === true;
-          setIsActive((was) => {
-            if (was && !nextActive) {
-              setCloseReason(val.closeReason ?? "ended");
-              if (staleTimerRef.current) {
-                clearInterval(staleTimerRef.current);
-                staleTimerRef.current = null;
-              }
-            }
-            return nextActive;
-          });
+          tripOverRef.current = !nextActive;
+          setIsActive(nextActive);
           setIsEnabled(nextActive);
           setQueue(val.queue ?? null);
-          if (nextActive) setCloseReason(null);
+          // Also when it ended just before the map was opened.
+          setCloseReason(nextActive ? null : val.closeReason ?? null);
           if (val.leg) setLeg(String(val.leg));
           if (val.agent?.name) setAgentName(String(val.agent.name));
-          const dest = val.destination;
-          if (dest) {
-            const lat = Number(dest.lat);
-            const lng = Number(dest.lng);
-            if (Number.isFinite(lat) && Number.isFinite(lng)) {
-              setDestination({ lat, lng });
-            }
-          }
-        })
+          const dest = validPoint(val.destination);
+          if (dest) setDestination(dest);
+        }, refused)
       );
       unsubsRef.current.push(
         onValue(routeRef, (snap) => {
@@ -322,7 +349,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
           // Taken away when another stop comes first.
           if (val && typeof val === "object") applyRoute(val);
           else setRoute(null);
-        })
+        }, refused)
       );
       void root;
     },
@@ -342,8 +369,10 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
     setLoading(true);
     setError("");
     cleanupListeners();
+    const run = runRef.current;
     try {
       const result = await fetchLiveTracking(bookingId).unwrap();
+      if (run !== runRef.current) return;
       const data = result?.data ?? result;
       if (!data || typeof data !== "object") {
         throw new Error("Invalid tracking payload");
@@ -354,14 +383,8 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
       setLeg(data.leg ? String(data.leg) : "");
       setQueue(data.queue ?? null);
 
-      const dest = data.destination;
-      if (dest) {
-        const lat = Number(dest.lat);
-        const lng = Number(dest.lng);
-        if (Number.isFinite(lat) && Number.isFinite(lng)) {
-          setDestination({ lat, lng });
-        }
-      }
+      const dest = validPoint(data.destination);
+      if (dest) setDestination(dest);
 
       if (data.agent?.name) setAgentName(String(data.agent.name));
       else setAgentName("Your driver");
@@ -390,6 +413,7 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
       }
 
       await signInForLiveTracking(token);
+      if (run !== runRef.current) return;
       setBanner(
         updateStatusBanner(
           data.active === true,
@@ -405,35 +429,11 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
         void refreshToken();
       }, TOKEN_REFRESH_MS);
 
-      staleTimerRef.current = setInterval(() => {
-        const last = lastLocationAtRef.current;
-        const enabled = data.enabled === true;
-        const active = data.active === true;
-        const stale = !last
-          ? enabled || active
-          : Date.now() - last.getTime() > STALE_AFTER_MS;
-        setIsStale(stale);
-        setBanner((prev) =>
-          updateStatusBanner(
-            active,
-            enabled,
-            data.leg ? String(data.leg) : "",
-            stale,
-            prev
-          )
-        );
-      }, 5000);
+      staleTimerRef.current = setInterval(() => checkStaleRef.current(), 5000);
     } catch (e) {
-      const status = e?.status || e?.originalStatus;
-      if (status === 403) {
-        setError("You do not have access to track this order");
-      } else if (status === 503) {
-        setError("Live tracking is temporarily unavailable");
-      } else {
-        setError(e?.data?.message || e?.message || "Unable to start live tracking");
-      }
+      if (run === runRef.current) setError(errorText(e));
     } finally {
-      setLoading(false);
+      if (run === runRef.current) setLoading(false);
     }
   }, [
     bookingId,
@@ -471,14 +471,18 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
     checkStale();
   }, [agentPos, checkStale]);
 
-  const onMapLoad = useCallback(
-    (map) => {
-      mapRef.current = map;
-      // Slight delay so markers exist before fit
-      setTimeout(() => fitBounds(), 200);
-    },
-    [fitBounds]
-  );
+  // The map loads while the first position is still on its way: fit what is known by then,
+  // not what was known when loading began, or the van stays hidden behind the order card.
+  const fitBoundsRef = useRef(fitBounds);
+  useEffect(() => {
+    fitBoundsRef.current = fitBounds;
+  }, [fitBounds]);
+
+  const onMapLoad = useCallback((map) => {
+    mapRef.current = map;
+    // Slight delay so markers exist before fit
+    setTimeout(() => fitBoundsRef.current(), 200);
+  }, []);
 
   const initialCenter = useMemo(
     () => agentPos || destination || LONDON,

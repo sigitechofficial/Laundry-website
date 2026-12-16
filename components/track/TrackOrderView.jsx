@@ -34,7 +34,9 @@ async function lookUp(orderNumber, postcodeOrEmail) {
   } catch {
     throw new Error(OFFLINE);
   }
-  if (!res.ok || !json?.data?.orderNumber) throw new Error(json?.message || OFFLINE);
+  // A 4xx is written for the customer; anything else is the server's own trouble.
+  if (res.status >= 400 && res.status < 500 && json?.message) throw new Error(json.message);
+  if (!res.ok || !json?.data?.orderNumber) throw new Error(OFFLINE);
   return json.data;
 }
 

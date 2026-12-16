@@ -26,6 +26,7 @@ test("their turn, or a server without rounds: the live map as before", () => {
 test("the end of the trip says why", () => {
   assert.equal(endedText("pickup_arrived"), "Your driver has arrived");
   assert.equal(endedText("status_14"), "Your driver has arrived");
+  assert.equal(endedText("admin_status_15"), "Delivery attempt failed — please reschedule");
   assert.equal(endedText("status_19"), "This order was cancelled");
   assert.equal(endedText("cancelled"), "This order was cancelled");
   assert.equal(endedText(undefined), "Live tracking ended");

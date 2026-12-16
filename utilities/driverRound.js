@@ -48,5 +48,6 @@ export function endedText(closeReason) {
   if (/arrived|status_(5|6|7|14|16|17)$/.test(reason)) return "Your driver has arrived";
   if (/cancel|status_19$/.test(reason)) return "This order was cancelled";
   if (/hold|status_(18|24)$/.test(reason)) return "This order is on hold";
+  if (/fail|status_15$/.test(reason)) return "Delivery attempt failed — please reschedule";
   return "Live tracking ended";
 }

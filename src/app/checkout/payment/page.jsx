@@ -209,7 +209,7 @@ export default function Payment() {
       const deferred = Boolean(data?.minOrderDeferred) || data?.appliesAt === "invoice";
       const customerMessage =
         data?.customerMessage ||
-        `${codeFromApi} saved. Discount applies on your invoice after inspection — Pay Now unchanged.`;
+        `${codeFromApi} saved. Discount applies on your invoice after inspection, up to the order value — Pay Now unchanged. Any unused part of the offer is not kept as credit.`;
       setAppliedCoupon({
         code: codeFromApi,
         discountAmount: 0,
@@ -1193,8 +1193,8 @@ export default function Payment() {
                               .join(" · ")}
                             {/* Offers that don't combine: only the one that saves most is used (backend stackingResolver). */}
                             {promotionOffers.length > 1
-                              ? ". We apply the best saving for your order when the shop finalises your invoice."
-                              : ". Applied automatically when the shop finalises your invoice."}
+                              ? ". We apply the best saving for your order when the shop finalises your invoice, up to the order value. Any unused part of the offer is not kept as credit."
+                              : ". Applied automatically when the shop finalises your invoice, up to the order value. Any unused part of the offer is not kept as credit."}
                           </p>
                         ) : null}
                       </div>

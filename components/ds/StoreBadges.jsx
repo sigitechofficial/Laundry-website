@@ -9,10 +9,14 @@ const labelCls = "flex flex-col text-left leading-[1.08]";
 const smallCls = "text-[9.5px] uppercase tracking-[0.03em] text-[#d5d9e2]";
 const strongCls = "text-[14px] font-bold";
 
-export function StoreBadges({ className }) {
+/**
+ * App Store and Google Play badges. The invite page passes store links that carry the
+ * friend's code, and a click handler (it copies the code before the App Store opens).
+ */
+export function StoreBadges({ className, appStoreHref, googlePlayHref, onAppStoreClick, onGooglePlayClick }) {
   return (
     <div className={cx("flex flex-wrap gap-2.5 max-[720px]:justify-center", className)}>
-      <a href={APP_LINKS.appStore} className={badgeCls} aria-label="Download on the App Store">
+      <a href={appStoreHref || APP_LINKS.appStore} onClick={onAppStoreClick} className={badgeCls} aria-label="Download on the App Store">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
           <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
         </svg>
@@ -21,7 +25,7 @@ export function StoreBadges({ className }) {
           <strong className={strongCls}>App Store</strong>
         </span>
       </a>
-      <a href={APP_LINKS.googlePlay} className={badgeCls} aria-label="Get it on Google Play">
+      <a href={googlePlayHref || APP_LINKS.googlePlay} onClick={onGooglePlayClick} className={badgeCls} aria-label="Get it on Google Play">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path fill="#4285F4" d="M3.6 1.9 13.7 12 3.6 22.1c-.37-.2-.6-.6-.6-1.07V2.97c0-.47.23-.87.6-1.07z" />
           <path fill="#34A853" d="M3.6 1.9c.36-.2.82-.21 1.25.03L17.1 8.6 13.7 12z" />

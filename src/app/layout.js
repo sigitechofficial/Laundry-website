@@ -7,6 +7,7 @@ import {
   GoogleMapsProviderWrapper,
   HeroUIProvidersWrapper,
 } from "../../utilities/wrapper";
+import ReferralCapture from "../../components/ReferralCapture";
 
 const sfPro = localFont({
   src: [
@@ -139,6 +140,8 @@ export default function RootLayout({ children }) {
         <Providers>
           <HeroUIProvidersWrapper>
             <GoogleMapsProviderWrapper>{children}</GoogleMapsProviderWrapper>
+            {/* keeps a friend's ?ref= code and shows who invited the visitor */}
+            <ReferralCapture />
           </HeroUIProvidersWrapper>
         </Providers>
       </body>

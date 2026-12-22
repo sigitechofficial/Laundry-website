@@ -464,7 +464,7 @@ function Profile() {
                     ? "Cashback and credit you can use on your next orders."
                   : activeTab === "unpaid-fees"
                     ? "Fees from earlier orders that we could not charge at the time."
-                    : "Give friends money off their first order, and get credit when they book."}
+                    : "Give friends money off their first order, and get credit once it is delivered and paid."}
           </p>
 
           {isLoadingUpdateProfile ? (

@@ -45,6 +45,11 @@ import { setPage } from "@/app/store/slices/cartItemSlice";
 import { MiniLoader } from "../../../../components/Loader";
 import { requestDeviceToken } from "../../../../utilities/requestFCMToken";
 import { getInstallId } from "../../../../utilities/installId";
+import {
+  clearStoredReferralCode,
+  normaliseReferralCode,
+  readStoredReferralCode,
+} from "../../../../utilities/referral";
 
 /**
  * The backend refused a social sign-in outright: the Firebase ID token could not be verified
@@ -94,6 +99,10 @@ export default function SignInPage() {
   const [pendingCred, setPendingCred] = useState(null);
   const [mergeOtp, setMergeOtp] = useState("");
   const [showMergeModal, setShowMergeModal] = useState(false);
+  // Friend's referral code at sign-up: filled in from a ?ref= link (utilities/referral.js),
+  // sent as referralCode; the server's message shows on the field when it does not work.
+  const [referralCode, setReferralCode] = useState("");
+  const [referralError, setReferralError] = useState("");
 
   const [devToken, setDevToken] = useState("");
   
@@ -166,6 +175,16 @@ export default function SignInPage() {
   useEffect(() => {
     getDeviceToken();
   }, []);
+
+  // "Sign up" on the invite note (components/ReferralCapture.jsx) opens the sign-up form.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("signup") === "1") setStep("sign-up");
+  }, []);
+
+  // The sign-up form starts with the friend's code from a ?ref= link, if one is kept.
+  useEffect(() => {
+    if (step === "sign-up") setReferralCode((current) => current || readStoredReferralCode());
+  }, [step]);
 
   const clearAll = () => {
     setUserData({
@@ -516,6 +535,7 @@ export default function SignInPage() {
         localStorage.setItem("phoneNum", res?.data?.phoneNum || register?.phoneNum || "");
       localStorage.removeItem("type");
       localStorage.removeItem("otpId");
+      clearStoredReferralCode(); // the account is made: the friend's code has been used
         
         // Dispatch custom event to notify Header component
         if (typeof window !== "undefined") {
@@ -686,10 +706,13 @@ export default function SignInPage() {
           countryCode: register?.countryCode?.includes("+")
             ? register?.countryCode
             : "+" + register?.countryCode,
+          // friend's code: only used if this makes a new account, never blocks sign-in
+          referralCode: normaliseReferralCode(referralCode) || undefined,
         }).unwrap();
 
         if (loginRes?.status === "1") {
           // Login successful
+          clearStoredReferralCode();
           localStorage.removeItem("otpId");
           localStorage.removeItem("type");
           localStorage.setItem("loginStatus", "true");
@@ -782,6 +805,8 @@ export default function SignInPage() {
           : "+" + register?.countryCode,
         email: register?.email,
         profileImage: null,
+        // optional friend's code; a code that does not work is refused (400) and no account is made
+        referralCode: normaliseReferralCode(referralCode) || undefined,
       }).unwrap();
 
       if (res?.status === "1") {
@@ -805,6 +830,8 @@ export default function SignInPage() {
       } catch (error) {
         // Handle registration error - check if user already exists
         const errorData = error?.data || {};
+        const refusal = errorData?.message || errorData?.error || "";
+        if (/referral code/i.test(refusal)) setReferralError(refusal);
         const isUserExists = errorData?.statusCode === 409 ||
           errorData?.status === "0" ||
           errorData?.error?.toLowerCase().includes("already exists") ||
@@ -1151,6 +1178,7 @@ export default function SignInPage() {
             // Proves this sign-in: the backend verifies it and takes the email from it.
             firebaseIdToken: await user.getIdToken(),
             dvToken: tokenToUse || "",
+            referralCode: readStoredReferralCode() || undefined, // friend's ?ref= code: only used if this sign-in makes a new account
         }),
       });
 
@@ -1258,6 +1286,7 @@ export default function SignInPage() {
         // Proves this sign-in: the backend verifies it and takes the email from it.
         firebaseIdToken: await user.getIdToken(),
         dvToken: tokenToUse || "",
+        referralCode: readStoredReferralCode() || undefined, // friend's ?ref= code: only used if this sign-in makes a new account
         firstName: googleFirstName || "",
         lastName: googleLastName || "",
         phoneNum: "",
@@ -1502,6 +1531,7 @@ export default function SignInPage() {
             // Proves this sign-in: the backend verifies it and takes the email from it.
             firebaseIdToken: await user.getIdToken(),
             dvToken: tokenToUse || "",
+            referralCode: readStoredReferralCode() || undefined, // friend's ?ref= code: only used if this sign-in makes a new account
           }),
         });
 
@@ -1605,6 +1635,7 @@ export default function SignInPage() {
           // Proves this sign-in: the backend verifies it and takes the email from it.
           firebaseIdToken: await user.getIdToken(),
           dvToken: tokenToUse || "",
+          referralCode: readStoredReferralCode() || undefined, // friend's ?ref= code: only used if this sign-in makes a new account
           firstName: facebookFirstName || "",
           lastName: facebookLastName || "",
           phoneNum: "",
@@ -1831,6 +1862,7 @@ export default function SignInPage() {
             // Proves this sign-in: the backend verifies it and takes the email from it.
             firebaseIdToken: await user.getIdToken(),
             dvToken: tokenToUse || "",
+            referralCode: readStoredReferralCode() || undefined, // friend's ?ref= code: only used if this sign-in makes a new account
           }),
         });
 
@@ -1930,6 +1962,7 @@ export default function SignInPage() {
           // Proves this sign-in: the backend verifies it and takes the email from it.
           firebaseIdToken: await user.getIdToken(),
           dvToken: tokenToUse || "",
+          referralCode: readStoredReferralCode() || undefined, // friend's ?ref= code: only used if this sign-in makes a new account
           firstName: appleFirstName || "",
           lastName: appleLastName || "",
           phoneNum: "",
@@ -2295,6 +2328,18 @@ export default function SignInPage() {
                   />
                 </>
               ) : null}
+              <InputHeroUi
+                type="text"
+                label="Referral code (optional)"
+                name="referralCode"
+                value={referralCode}
+                onChange={(e) => {
+                  setReferralCode(e.target.value.toUpperCase());
+                  if (referralError) setReferralError("");
+                }}
+                isInvalid={Boolean(referralError)}
+                errorMessage={referralError}
+              />
               <ButtonYouth70018 text="Create account" onClick={handleAddUser} />
               {legalFine}
             </div>

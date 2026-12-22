@@ -77,3 +77,14 @@ export const getCredit = ({ page = 1, limit = 20 } = {}) => call(`customer/credi
 
 /** Unpaid fees from earlier orders, and whether cash is blocked. */
 export const getOutstandingFees = () => call("customer/outstandingFees");
+
+/*
+ * Refer a friend (Profile -> Invite friends, ?ref= links, sign-up). Helpers: utilities/referral.js.
+ *  - getReferral:        the customer's code, link, offer, reward, terms, stats and friends.
+ *  - checkReferralCode:  whether a friend's code works (no sign-in needed; may answer 429).
+ *  - applyReferralCode:  adds a friend's code after sign-up; answers with the same data as getReferral.
+ */
+export const getReferral = () => call("customer/referral");
+export const checkReferralCode = (code) => call(`customer/referral/check?code=${encodeURIComponent(code)}`);
+export const applyReferralCode = (code) =>
+  call("customer/referral/apply", { method: "POST", json: { code, source: "website" } });

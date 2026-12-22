@@ -1,3 +1,4 @@
+import { APP_STORE_URL, PLAY_STORE_URL } from "../../utilities/appLinks";
 /**
  * Brand constants and site navigation shared by the design system shell
  * (header, drawer, footer). Routes point at the existing Next.js pages.
@@ -66,8 +67,8 @@ export const FOOTER_NAV = Object.freeze([
   },
 ]);
 
-// Replace "#" with the live store and social URLs before launch.
-export const APP_LINKS = Object.freeze({ appStore: "#", googlePlay: "#" });
+// The customer app in the stores (utilities/appLinks.js). Replace the social "#" links before launch.
+export const APP_LINKS = Object.freeze({ appStore: APP_STORE_URL, googlePlay: PLAY_STORE_URL });
 
 export const SOCIAL_LINKS = Object.freeze([
   { label: "Facebook", href: "#", icon: "facebook" },

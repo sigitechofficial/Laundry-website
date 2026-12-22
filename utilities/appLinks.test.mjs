@@ -12,6 +12,11 @@ import {
   detectPlatform,
   inviteUrl,
   playStoreUrl,
+  AGENT_ANDROID_CERT_SHA256,
+  AGENT_ANDROID_PACKAGE,
+  agentIntentUrl,
+  agentSchemeUrl,
+  parseBagTagPath,
 } from "./appLinks.js";
 
 test("Google Play link carries the code as the install referrer", () => {
@@ -61,11 +66,42 @@ test("assetlinks.json: the Android app and its signing certificates", () => {
   for (const fp of ANDROID_CERT_SHA256) assert.match(fp, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
 });
 
-test("apple-app-site-association: only /invite/ links open the app", () => {
+test("apple-app-site-association: /invite/ opens the customer app", () => {
   const { applinks } = appleAppSiteAssociation();
   const [detail] = applinks.details;
   assert.equal(detail.appID, "DHFJ9Z7H5R.com.sigitechnologies.laundrycustomerappios");
   assert.deepEqual(detail.appIDs, [detail.appID]);
   assert.deepEqual(detail.paths, ["/invite/*"]);
   assert.equal(detail.components[0]["/"], "/invite/*");
+});
+
+test("assetlinks.json: the shop app is listed too", () => {
+  const links = assetLinks();
+  assert.equal(links.length, 2);
+  const agent = links.find((l) => l.target.package_name === AGENT_ANDROID_PACKAGE);
+  assert.ok(agent);
+  assert.deepEqual(agent.target.sha256_cert_fingerprints, [...AGENT_ANDROID_CERT_SHA256]);
+  for (const fp of AGENT_ANDROID_CERT_SHA256) assert.match(fp, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+});
+
+test("apple-app-site-association: /t/ (bag tags) opens the shop app only", () => {
+  const { applinks } = appleAppSiteAssociation();
+  assert.equal(applinks.details.length, 2);
+  const agent = applinks.details[1];
+  assert.equal(agent.appID, "3T4CFCQ562.com.sigitechnologies.justlaundryagentios");
+  assert.deepEqual(agent.paths, ["/t/*"]);
+  assert.equal(agent.components[0]["/"], "/t/*");
+  assert.ok(!applinks.details[0].paths.includes("/t/*"));
+});
+
+test("bag tag paths", () => {
+  assert.deepEqual(parseBagTagPath(["2277-123456", "2"]), { orderTrackId: "2277-123456", bag: 2 });
+  assert.deepEqual(parseBagTagPath(["2277-123456"]), { orderTrackId: "2277-123456", bag: null });
+  for (const bad of [[], ["hello"], ["2277"], ["0-123456"], ["2277-123456", "0"], ["2277-123456", "x"], ["2277-123456", "1000"], ["2277-123456", "1", "2"]]) {
+    assert.equal(parseBagTagPath(bad), null, JSON.stringify(bad));
+  }
+  assert.equal(agentSchemeUrl("2277-123456", 2), "justdrycleansagent://t/2277-123456/2");
+  const intent = agentIntentUrl("2277-123456", 2);
+  assert.match(intent, /^intent:\/\/t\/2277-123456\/2#Intent;scheme=justdrycleansagent;package=com\.sigitechnologies\.laundryagentapp;/);
+  assert.ok(intent.includes(encodeURIComponent("https://www.justdrycleans.com/t/2277-123456/2")));
 });

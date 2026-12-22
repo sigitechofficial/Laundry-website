@@ -1,7 +1,7 @@
 /*
  * The customer app in the stores, and friend invite links that open it.
  *
- * An invite link is https://www.justdrycleans.com/invite/<code>.
+ * An invite link is https://www.justdrycleans.com/invite/<code>. (Bag tag links for the shop app: below.)
  * - App installed: the phone opens the app (Android App Links, iOS Universal Links). The website
  *   proves it owns the app with /.well-known/assetlinks.json and
  *   /.well-known/apple-app-site-association (src/app/.well-known/...).
@@ -73,6 +73,48 @@ export function inviteUrl(code, origin = "https://www.justdrycleans.com") {
   return `${String(origin).replace(/\/+$/, "")}${INVITE_PATH}${code}`;
 }
 
+/*
+ * The shop app (agent app): bag tags printed at pickup carry a QR with
+ * https://www.justdrycleans.com/t/<orderTrackId>/<bag>. With the shop app installed the phone opens
+ * it there (receive the bags / add services); otherwise src/app/t/[...tag] explains the tag.
+ */
+export const AGENT_ANDROID_PACKAGE = "com.sigitechnologies.laundryagentapp";
+export const AGENT_IOS_TEAM_ID = "3T4CFCQ562";
+export const AGENT_IOS_BUNDLE_ID = "com.sigitechnologies.justlaundryagentios";
+export const AGENT_APP_SCHEME = "justdrycleansagent";
+export const BAG_TAG_PATH = "/t/";
+/* Upload key (APKs built by the team). Add Google Play's app signing key for the shop app too. */
+export const AGENT_ANDROID_CERT_SHA256 = Object.freeze([
+  "38:A1:8F:9B:77:94:4F:90:ED:C0:77:E3:61:8F:03:98:B7:ED:F2:AB:F0:32:65:8E:60:C4:9D:DE:A9:CA:CC:8C",
+]);
+
+const TRACK_RE = /^(\d{1,10})-\d{4,10}$/;
+
+/** "/t/2277-123456/2" parts → { orderTrackId, bag } or null (bag null when not given). */
+export function parseBagTagPath(parts) {
+  const list = (Array.isArray(parts) ? parts : [parts]).filter((p) => p !== undefined && p !== "");
+  if (list.length < 1 || list.length > 2) return null;
+  const track = String(list[0]).trim();
+  if (!TRACK_RE.test(track) || Number(track.split("-")[0]) <= 0) return null;
+  if (list.length === 1) return { orderTrackId: track, bag: null };
+  if (!/^\d{1,3}$/.test(String(list[1]))) return null;
+  const bag = Number(list[1]);
+  return bag >= 1 ? { orderTrackId: track, bag } : null;
+}
+
+export function agentSchemeUrl(orderTrackId, bag) {
+  return `${AGENT_APP_SCHEME}://t/${orderTrackId}${bag ? `/${bag}` : ""}`;
+}
+
+/** Android Chrome: opens the shop app if installed, else stays on this page. */
+export function agentIntentUrl(orderTrackId, bag, origin = "https://www.justdrycleans.com") {
+  const page = `${String(origin).replace(/\/+$/, "")}${BAG_TAG_PATH}${orderTrackId}${bag ? `/${bag}` : ""}`;
+  return (
+    `intent://t/${orderTrackId}${bag ? `/${bag}` : ""}#Intent;scheme=${AGENT_APP_SCHEME};package=${AGENT_ANDROID_PACKAGE};` +
+    `S.browser_fallback_url=${encodeURIComponent(page)};end`
+  );
+}
+
 /** /.well-known/assetlinks.json */
 export function assetLinks() {
   return [
@@ -84,12 +126,21 @@ export function assetLinks() {
         sha256_cert_fingerprints: [...ANDROID_CERT_SHA256],
       },
     },
+    {
+      relation: ["delegate_permission/common.handle_all_urls"],
+      target: {
+        namespace: "android_app",
+        package_name: AGENT_ANDROID_PACKAGE,
+        sha256_cert_fingerprints: [...AGENT_ANDROID_CERT_SHA256],
+      },
+    },
   ];
 }
 
 /** /.well-known/apple-app-site-association (new "components" and older "paths" forms). */
 export function appleAppSiteAssociation() {
   const appID = `${IOS_TEAM_ID}.${IOS_BUNDLE_ID}`;
+  const agentAppID = `${AGENT_IOS_TEAM_ID}.${AGENT_IOS_BUNDLE_ID}`;
   return {
     applinks: {
       apps: [],
@@ -99,6 +150,12 @@ export function appleAppSiteAssociation() {
           appIDs: [appID],
           paths: [`${INVITE_PATH}*`],
           components: [{ "/": `${INVITE_PATH}*`, comment: "Friend invite links" }],
+        },
+        {
+          appID: agentAppID,
+          appIDs: [agentAppID],
+          paths: [`${BAG_TAG_PATH}*`],
+          components: [{ "/": `${BAG_TAG_PATH}*`, comment: "Bag tag QR codes (shop app)" }],
         },
       ],
     },

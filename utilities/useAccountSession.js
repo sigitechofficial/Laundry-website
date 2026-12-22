@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { createElement, useEffect, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { onMessage } from "firebase/messaging";
 import { addToast } from "@heroui/react";
 import { useGetProfileQuery } from "@/app/store/services/api";
 import { BASE_URL } from "./URL";
 import { getMessagingInstance } from "./firebase";
 import { requestDeviceToken } from "./requestFCMToken";
+import { pushPath } from "./pushPath";
 
 const read = (key) => (typeof window !== "undefined" ? localStorage.getItem(key) : null);
 
@@ -59,17 +61,38 @@ function subscribe(onChange) {
 
 // Once per tab, not once per header: push messages shown as toasts + device token.
 let messagingStarted = false;
+// The router of the header on screen now (each page mounts its own header).
+let openPath = (path) => window.location.assign(path);
 function startMessaging() {
   if (messagingStarted) return;
   messagingStarted = true;
   getMessagingInstance().then((messaging) => {
     if (!messaging) return;
     onMessage(messaging, (payload) => {
+      const path = pushPath(payload?.data);
       addToast({
-        title: "Notification",
-        description: payload?.notification?.title,
+        title: payload?.notification?.title || "Notification",
+        description: payload?.notification?.body,
         color: "success",
+        endContent:
+          path === "/"
+            ? undefined
+            : createElement(
+                "button",
+                {
+                  type: "button",
+                  className: "shrink-0 px-2 font-semibold underline",
+                  onClick: () => openPath(path),
+                },
+                "View"
+              ),
       });
+    });
+    // A push clicked while this tab is open: the push worker asks the tab to open its page.
+    navigator.serviceWorker?.addEventListener("message", (event) => {
+      if (event.data?.type !== "PUSH_OPEN_PATH") return;
+      event.ports?.[0]?.postMessage("ok");
+      openPath(event.data.path);
     });
   });
   requestDeviceToken();
@@ -94,6 +117,10 @@ export function useAccountSession() {
     if (!read("userId") && session.userId) localStorage.setItem("userId", session.userId);
   }, [session.signedIn, session.userId]);
 
+  const router = useRouter();
+  useEffect(() => {
+    openPath = (path) => router.push(path);
+  }, [router]);
   useEffect(startMessaging, []);
 
   const { data, isLoading } = useGetProfileQuery(session.userId, {

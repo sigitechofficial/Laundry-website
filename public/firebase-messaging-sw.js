@@ -57,6 +57,7 @@ function pushPath(data) {
   if (["cashback_credited", "discount_credited", "credit_returned"].includes(type)) {
     return "/profile?tab=credit";
   }
+  if (type === "referral_reward") return "/profile?tab=invite-friend";
   if (bookingId) return "/profile?tab=order-history&bookingId=" + bookingId;
   return "/";
 }

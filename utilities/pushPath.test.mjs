@@ -12,6 +12,7 @@ const CASES = [
   [{ type: "cashback_credited", bookingId: "3" }, "/profile?tab=credit"],
   [{ type: "ORDER_ON_HOLD", bookingId: "3" }, "/profile?tab=on-hold-bookings"],
   [{ type: "recurring_paused_unpaid_fees", planId: "3" }, "/profile?tab=recurring-service"],
+  [{ type: "referral_reward", bookingId: "3" }, "/profile?tab=invite-friend"],
   [{ type: "admin_broadcast" }, "/"],
   [{ bookingId: "3&x=1" }, "/"],
   [undefined, "/"],

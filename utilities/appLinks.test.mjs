@@ -15,6 +15,7 @@ import {
   AGENT_ANDROID_CERT_SHA256,
   AGENT_ANDROID_PACKAGE,
   agentIntentUrl,
+  AGENT_PLAY_STORE_URL,
   agentSchemeUrl,
   parseBagTagPath,
   parseOrderTrackId,
@@ -124,7 +125,9 @@ test("bag tag paths", () => {
   assert.equal(agentSchemeUrl("2277-123456", 2), "justdrycleansagent://t/2277-123456/2");
   const intent = agentIntentUrl("2277-123456", 2);
   assert.match(intent, /^intent:\/\/t\/2277-123456\/2#Intent;scheme=justdrycleansagent;package=com\.sigitechnologies\.laundryagentapp;/);
-  assert.ok(intent.includes(encodeURIComponent("https://www.justdrycleans.com/t/2277-123456/2")));
+  assert.ok(intent.includes(`S.browser_fallback_url=${encodeURIComponent("https://www.justdrycleans.com/t/2277-123456/2?app=not-opened")};end`));
+  assert.ok(agentIntentUrl("2277-123456", null, "https://x.test/").includes(encodeURIComponent("https://x.test/t/2277-123456?app=not-opened")));
+  assert.equal(AGENT_PLAY_STORE_URL, "https://play.google.com/store/apps/details?id=com.sigitechnologies.laundryagentapp");
 });
 
 test("order numbers", () => {

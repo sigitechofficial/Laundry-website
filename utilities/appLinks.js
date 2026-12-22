@@ -86,6 +86,10 @@ export const AGENT_IOS_TEAM_ID = "3T4CFCQ562";
 export const AGENT_IOS_BUNDLE_ID = "com.sigitechnologies.justlaundryagentios";
 export const AGENT_APP_SCHEME = "justdrycleansagent";
 export const BAG_TAG_PATH = "/t/";
+export const AGENT_PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${AGENT_ANDROID_PACKAGE}`;
+/* Added to the bag tag page's address when the shop app could not open the tag. */
+export const APP_NOT_OPENED_PARAM = "app";
+export const APP_NOT_OPENED_VALUE = "not-opened";
 /* The shop app's upload key (APKs built by the team) and Google Play's app signing key. */
 export const AGENT_ANDROID_CERT_SHA256 = Object.freeze([
   // Upload key.
@@ -168,9 +172,14 @@ export function agentSchemeUrl(orderTrackId, bag) {
   return `${AGENT_APP_SCHEME}://t/${orderTrackId}${bag ? `/${bag}` : ""}`;
 }
 
-/** Android Chrome: opens the shop app if installed, else stays on this page. */
+/**
+ * Android Chrome: opens the shop app if it is installed and new enough to read tags. Otherwise
+ * Chrome loads the fallback, this page with ?app=not-opened, which says to install or update it.
+ */
 export function agentIntentUrl(orderTrackId, bag, origin = "https://www.justdrycleans.com") {
-  const page = `${String(origin).replace(/\/+$/, "")}${BAG_TAG_PATH}${orderTrackId}${bag ? `/${bag}` : ""}`;
+  const page =
+    `${String(origin).replace(/\/+$/, "")}${BAG_TAG_PATH}${orderTrackId}${bag ? `/${bag}` : ""}` +
+    `?${APP_NOT_OPENED_PARAM}=${APP_NOT_OPENED_VALUE}`;
   return (
     `intent://t/${orderTrackId}${bag ? `/${bag}` : ""}#Intent;scheme=${AGENT_APP_SCHEME};package=${AGENT_ANDROID_PACKAGE};` +
     `S.browser_fallback_url=${encodeURIComponent(page)};end`

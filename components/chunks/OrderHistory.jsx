@@ -40,6 +40,7 @@ import OrderMoneyCards, { ContactSupport, OnHoldLink, PhotoViewer, PickupPhotos,
 import { canChangeCard, cancelReasonText, orderCurrency, receiptMailto } from "../../utilities/orderCards";
 import { RecurringOrderCard } from "../recurring/RecurringParts";
 import LiveTrackingMap from "../LiveTrackingMap";
+import { addOnNote, shopLineNotes } from "../../utilities/shopNotes";
 
 /** Mirrors backend cancelBookingService status gates. */
 const MAX_CANCELLABLE_STATUS_ID = 9;
@@ -1171,6 +1172,8 @@ export default function OrderHistory() {
                           const categoryName = item?.category?.name || "";
                           const subCategoryName = item?.subCategory?.name || "";
                           const quantity = Number(item?.items);
+                          // the shop's notes for this item's lines (with or without add-ons)
+                          const lineNotes = shopLineNotes(item);
                           const unitPrice = Number.parseFloat(
                             item?.categoryprice ?? item?.subCategory?.price
                           );
@@ -1288,7 +1291,7 @@ export default function OrderHistory() {
                                         key={`${addOn?.id || addOn?.addOnServiceId || addOnIndex}`}
                                         className="flex items-start justify-between gap-3"
                                       >
-                                        <div className="space-y-0.5">
+                                        <div className="min-w-0 space-y-0.5">
                                           <p className="text-xs text-theme-psGray">
                                             Add-on: {addOnName}
                                           </p>
@@ -1297,6 +1300,12 @@ export default function OrderHistory() {
                                               Qty: {addOnQty}
                                             </p>
                                           )}
+                                          {addOnNote(addOn) ? (
+                                            <p className="whitespace-pre-line text-xs text-jdc-navy [word-break:break-word]">
+                                              <span className="text-jdc-muted">Note: </span>
+                                              {addOnNote(addOn)}
+                                            </p>
+                                          ) : null}
                                         </div>
                                         {addOnPromotionLine &&
                                         formatItemAmount(addOnPromotionLine.originalAmount, bookingCurrencySymbol) &&
@@ -1325,6 +1334,22 @@ export default function OrderHistory() {
                                   })}
                                 </div>
                               )}
+
+                              {lineNotes.length > 0 ? (
+                                <div className="rounded-[10px] border border-[#C9DDFB] bg-[#F6F9FF] px-3 py-2 text-[12.5px] leading-[1.4]">
+                                  <p className="m-0 text-xs font-semibold text-[#0060D6]">
+                                    {lineNotes.length === 1 ? "Shop note" : "Shop notes"}
+                                  </p>
+                                  {lineNotes.map((note, noteIdx) => (
+                                    <p
+                                      key={noteIdx}
+                                      className="m-0 mt-0.5 whitespace-pre-line text-jdc-navy [word-break:break-word]"
+                                    >
+                                      {note}
+                                    </p>
+                                  ))}
+                                </div>
+                              ) : null}
                             </div>
                           );
                         })}

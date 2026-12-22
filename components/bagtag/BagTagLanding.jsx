@@ -86,7 +86,10 @@ export default function BagTagLanding({ tag }) {
                 Track it with order number <strong className="text-jdc-navy">{orderTrackId}</strong>.
               </p>
               <div className="mt-5 flex flex-wrap gap-3">
-                <Link href={ROUTES.trackOrder} className={buttonClass({ variant: "ghost" })}>
+                <Link
+                  href={`${ROUTES.trackOrder}?order=${encodeURIComponent(orderTrackId)}`}
+                  className={buttonClass({ variant: "ghost" })}
+                >
                   Track your order
                 </Link>
               </div>

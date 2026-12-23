@@ -49,7 +49,20 @@ import {
   clearStoredReferralCode,
   normaliseReferralCode,
   readStoredReferralCode,
+  referralSignInNotice,
 } from "../../../../utilities/referral";
+import { checkReferralCode } from "../../../../utilities/accountApi";
+
+/**
+ * Google / Apple with a friend's code: tell the customer whether it was added, and why not
+ * (the code is optional; the sign-in went ahead). Toasts stay on screen across the redirect.
+ */
+const notifyReferralSignIn = (referral) => {
+  const notice = referralSignInNotice(referral);
+  if (!notice) return;
+  if (!notice.keepStoredCode) clearStoredReferralCode();
+  addToast({ title: notice.title, description: notice.description, color: notice.color, timeout: notice.timeout });
+};
 
 /**
  * The backend refused a social sign-in outright: the Firebase ID token could not be verified
@@ -675,6 +688,22 @@ export default function SignInPage() {
         color: "danger",
       });
     } else if (register?.signedFrom && (register?.signedFrom === "google" || register?.signedFrom === "facebook" || register?.signedFrom === "apple")) {
+      // A friend's code typed here is optional: one that can't be used is shown on the field
+      // before the account is made, so the customer can fix it or clear it.
+      const typedCode = normaliseReferralCode(referralCode);
+      if (typedCode) {
+        try {
+          const { data } = await checkReferralCode(typedCode);
+          if (data && data.valid === false) {
+            setReferralError(
+              `${data.reason || "This referral code is not valid."} The code is optional: clear it to continue without one.`
+            );
+            return;
+          }
+        } catch {
+          // Offline or busy: sign in anyway; the answer says whether the code was added.
+        }
+      }
       // Social auth - call login API with all required fields
       try {
         // Ensure we have the Firebase device token
@@ -711,6 +740,7 @@ export default function SignInPage() {
         }).unwrap();
 
         if (loginRes?.status === "1") {
+          notifyReferralSignIn(loginRes?.data?.referral);
           // Login successful
           clearStoredReferralCode();
           localStorage.removeItem("otpId");
@@ -1189,6 +1219,7 @@ export default function SignInPage() {
         console.log("🔵 ======================================================");
 
         if (checkUserData?.status === "1") {
+          notifyReferralSignIn(checkUserData?.data?.referral);
           // User exists - login directly
           localStorage.removeItem("otpId");
           localStorage.removeItem("type");
@@ -1316,6 +1347,7 @@ export default function SignInPage() {
 
       // Step 4: Handle login response
       if (loginData?.status === "1") {
+        notifyReferralSignIn(loginData?.data?.referral);
         // User exists and has all required info - login successful
         console.log("✅ User exists, login successful");
 
@@ -1542,6 +1574,7 @@ export default function SignInPage() {
         console.log("🔵 ======================================================");
 
         if (checkUserData?.status === "1") {
+          notifyReferralSignIn(checkUserData?.data?.referral);
           // User exists - login directly
           localStorage.removeItem("otpId");
           localStorage.removeItem("type");
@@ -1655,6 +1688,7 @@ export default function SignInPage() {
 
       // Step 4: Handle login response
       if (loginData?.status === "1") {
+        notifyReferralSignIn(loginData?.data?.referral);
         // User exists and has all required info - login successful
         console.log("✅ User exists, login successful");
 
@@ -1873,6 +1907,7 @@ export default function SignInPage() {
         console.log("🔵 ======================================================");
 
         if (checkUserData?.status === "1") {
+          notifyReferralSignIn(checkUserData?.data?.referral);
           // User exists - login directly
           localStorage.removeItem("otpId");
           localStorage.removeItem("type");
@@ -1982,6 +2017,7 @@ export default function SignInPage() {
 
       // Step 4: Handle login response
       if (loginData?.status === "1") {
+        notifyReferralSignIn(loginData?.data?.referral);
         // User exists and has all required info - login successful
         console.log("✅ User exists, login successful");
 

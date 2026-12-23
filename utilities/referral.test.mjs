@@ -85,3 +85,37 @@ test("money, offer wording and statuses", () => {
   assert.equal(invitedByStatus("review").label, "Being checked");
   assert.equal(invitedByStatus("rejected").label, "Not available");
 });
+
+test("Google / Apple sign-in: what to tell about the friend's code", async () => {
+  const { referralSignInNotice } = await import("./referral.js");
+  assert.equal(referralSignInNotice(undefined), null);
+  assert.equal(referralSignInNotice({ added: false }), null);
+
+  const added = referralSignInNotice({
+    code: "JDC7AK7Y8", added: true, status: "active",
+    message: "Referral code added. £10 off your first order of £20 or more is ready at checkout.",
+  });
+  assert.deepEqual([added.title, added.color, added.keepStoredCode], ["Referral code added", "success", false]);
+  assert.equal(added.description, "£10 off your first order of £20 or more is ready at checkout.");
+
+  const review = referralSignInNotice({ code: "JDC7AK7Y8", added: true, status: "review", message: "x" });
+  assert.equal(review.title, "Referral code being checked");
+  assert.match(review.description, /once it is approved/);
+
+  const bad = (reasonCode, reason) =>
+    referralSignInNotice({ code: "JDCZZZZZZ", added: false, status: "not_added", reason, reasonCode, message: "x" });
+  const invalid = bad("REFERRAL_INVALID", "This referral code is not valid.");
+  assert.equal(invalid.title, "Referral code JDCZZZZZZ not added");
+  assert.equal(invalid.color, "warning");
+  assert.match(invalid.description, /^This referral code is not valid\. You're signed in\. The code is optional: you can add a friend's code in Profile/);
+  assert.equal(invalid.keepStoredCode, false);
+
+  const off = bad("REFERRAL_OFF", "Referral offers are not running right now.");
+  assert.match(off.description, /^Referral offers are not running right now\. .*nothing else is needed\.$/);
+
+  const existing = bad("REFERRAL_EXISTING_ACCOUNT", "You already have an account, and referral codes are added when an account is made.");
+  assert.equal(existing.keepStoredCode, true);
+  assert.match(existing.description, /Invite friends/);
+
+  assert.match(bad(undefined, "").description, /^This referral code could not be added\./);
+});

@@ -30,7 +30,22 @@ test("the next customer may watch the van, but never the road to the other door"
   assert.equal(roundText(queue).title, "1 stop before you");
   assert.equal(roundText(queue).time, "Expected 11:10 to 11:40");
   assert.match(roundText(queue).note, /^You can watch your driver on the map/);
-  assert.match(roundText({ ...queue, late: true }).note, /running a little late\. You can watch/);
+  assert.match(roundText({ ...queue, late: true }).note, /^Running a little late\. You can watch/);
+});
+
+test("everyone may watch: the words fit how far back they are, and a driver at a stop", () => {
+  const far = { state: "waiting", stopsBefore: 3, window: "11:40 to 12:10", seesDriver: true };
+  assert.equal(hidesDriver(far), false);
+  assert.equal(roundText(far).title, "3 stops before you");
+  assert.equal(roundText(far).note, "You can watch your driver on the map. They have other stops before yours.");
+  assert.equal(
+    roundText({ ...far, driverAtStop: true }).note,
+    "Your driver is at a stop before yours. You can watch them on the map."
+  );
+  assert.equal(
+    roundText({ ...far, driverAtStop: true, late: true }).note,
+    "Running a little late. Your driver is at a stop before yours. You can watch them on the map."
+  );
 });
 
 test("further back, or a server that does not send seesDriver: no van, no road", () => {

@@ -1,6 +1,7 @@
 /**
  * What a customer is told while the driver has other stops first. The server decides
- * (backend utils/driverRound.js) and sends: { state, stopsBefore, window, late, seesDriver }.
+ * (backend utils/driverRound.js) and sends: { state, stopsBefore, window, late, seesDriver,
+ * driverAtStop }.
  * state: live | next | waiting | arrived | scheduled. seesDriver: a waiting customer close
  * enough in the round to watch the van (admin setting "customers who see the van").
  */
@@ -25,12 +26,16 @@ export function roundText(queue) {
   switch (queue?.state) {
     case "waiting":
       if (queue.seesDriver === true) {
+        const n = Number(queue.stopsBefore) || 1;
+        const watch = queue.driverAtStop === true
+          ? "Your driver is at a stop before yours. You can watch them on the map."
+          : n === 1
+            ? "You can watch your driver on the map as they finish the stop before yours."
+            : "You can watch your driver on the map. They have other stops before yours.";
         return {
-          title: stopsBeforeText(Number(queue.stopsBefore) || 1),
+          title: stopsBeforeText(n),
           time,
-          note: queue.late
-            ? "Your driver is running a little late. You can watch them on the map as they finish the stop before yours."
-            : "You can watch your driver on the map as they finish the stop before yours.",
+          note: queue.late ? `Running a little late. ${watch}` : watch,
         };
       }
       return {

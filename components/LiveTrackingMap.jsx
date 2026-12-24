@@ -24,7 +24,7 @@ import {
   validPoint,
   vanSvg,
 } from "../utilities/liveTrackingGeo";
-import { endedText, hidesDriver, roundText } from "../utilities/driverRound";
+import { endedText, hidesDriver, hidesRoute, roundText } from "../utilities/driverRound";
 import { useGoogleMaps } from "../utilities/GoogleMapsProvider";
 import {
   getLiveTrackingDatabase,
@@ -249,11 +249,13 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   const ended = !loading && !isActive && !isEnabled;
   // Not this customer's turn, or the trip is over: no van, no road, no ETA.
   const driverHidden = ended || hidesDriver(queue);
+  // The next customer may watch the van; the road and its ETA lead to another door.
+  const routeHidden = driverHidden || hidesRoute(queue);
   const glided = useGlide(agentPos);
   const van = driverHidden ? null : glided;
   const ahead = useMemo(
-    () => (!driverHidden && route?.points.length > 1 ? remainingRoute(route.points, van) : []),
-    [route, van, driverHidden]
+    () => (!routeHidden && route?.points.length > 1 ? remainingRoute(route.points, van) : []),
+    [route, van, routeHidden]
   );
 
   /** Van and address both in view; close to the address, zoomed in on the van. */
@@ -492,8 +494,8 @@ export default function LiveTrackingMap({ bookingId, orderTrackId, onClose }) {
   );
 
   // Counts down as the van moves; older driver apps send only the texts.
-  let etaText = driverHidden ? "" : route?.etaText ?? "";
-  let distanceText = driverHidden ? "" : route?.distanceText ?? "";
+  let etaText = routeHidden ? "" : route?.etaText ?? "";
+  let distanceText = routeHidden ? "" : route?.distanceText ?? "";
   if (route?.etaSeconds > 0 && route.meters > 0 && van && ahead.length > 1) {
     const left = pathLengthMeters(ahead);
     etaText = etaTextFor(

@@ -1,11 +1,17 @@
 /**
  * What a customer is told while the driver has other stops first. The server decides
- * (backend utils/driverRound.js) and sends: { state, stopsBefore, window, late }.
- * state: live | next | waiting | arrived | scheduled.
+ * (backend utils/driverRound.js) and sends: { state, stopsBefore, window, late, seesDriver }.
+ * state: live | next | waiting | arrived | scheduled. seesDriver: a waiting customer close
+ * enough in the round to watch the van (admin setting "customers who see the van").
  */
 
-/** Not this customer's turn: where the driver is, is not shown. */
+/** Not this customer's turn and not close enough to watch: where the driver is, is not shown. */
 export function hidesDriver(queue) {
+  return (queue?.state === "waiting" || queue?.state === "next") && queue?.seesDriver !== true;
+}
+
+/** The road and its ETA lead to the stop the driver is heading to: only that customer's. */
+export function hidesRoute(queue) {
   return queue?.state === "waiting" || queue?.state === "next";
 }
 
@@ -18,6 +24,15 @@ export function roundText(queue) {
   const time = queue?.window ? `Expected ${queue.window}` : "";
   switch (queue?.state) {
     case "waiting":
+      if (queue.seesDriver === true) {
+        return {
+          title: stopsBeforeText(Number(queue.stopsBefore) || 1),
+          time,
+          note: queue.late
+            ? "Your driver is running a little late. You can watch them on the map as they finish the stop before yours."
+            : "You can watch your driver on the map as they finish the stop before yours.",
+        };
+      }
       return {
         title: stopsBeforeText(Number(queue.stopsBefore) || 1),
         time,

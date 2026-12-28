@@ -46,6 +46,7 @@ import { MiniLoader } from "../../../../components/Loader";
 import { requestDeviceToken } from "../../../../utilities/requestFCMToken";
 import { getInstallId } from "../../../../utilities/installId";
 import {
+  afterSocialSignInPath,
   clearStoredReferralCode,
   normaliseReferralCode,
   readStoredReferralCode,
@@ -116,6 +117,8 @@ export default function SignInPage() {
   // sent as referralCode; the server's message shows on the field when it does not work.
   const [referralCode, setReferralCode] = useState("");
   const [referralError, setReferralError] = useState("");
+  // Google / Apple / Facebook asking for missing details (no code box there).
+  const isSocialSignUp = ["google", "facebook", "apple"].includes(register?.signedFrom);
 
   const [devToken, setDevToken] = useState("");
   
@@ -688,17 +691,17 @@ export default function SignInPage() {
         color: "danger",
       });
     } else if (register?.signedFrom && (register?.signedFrom === "google" || register?.signedFrom === "facebook" || register?.signedFrom === "apple")) {
-      // A friend's code typed here is optional: one that can't be used is shown on the field
-      // before the account is made, so the customer can fix it or clear it.
-      const typedCode = normaliseReferralCode(referralCode);
+      // No code box on this form: only a friend's code from an invite link comes with it.
+      // One that can't be used is dropped (never blocks sign-in); the new account then gets
+      // the "Got a friend's code?" step, where another code can be typed.
+      let typedCode = normaliseReferralCode(referralCode);
       if (typedCode) {
         try {
           const { data } = await checkReferralCode(typedCode);
           if (data && data.valid === false) {
-            setReferralError(
-              `${data.reason || "This referral code is not valid."} The code is optional: clear it to continue without one.`
-            );
-            return;
+            typedCode = "";
+            setReferralCode("");
+            clearStoredReferralCode();
           }
         } catch {
           // Offline or busy: sign in anyway; the answer says whether the code was added.
@@ -736,7 +739,7 @@ export default function SignInPage() {
             ? register?.countryCode
             : "+" + register?.countryCode,
           // friend's code: only used if this makes a new account, never blocks sign-in
-          referralCode: normaliseReferralCode(referralCode) || undefined,
+          referralCode: typedCode || undefined,
         }).unwrap();
 
         if (loginRes?.status === "1") {
@@ -771,7 +774,7 @@ export default function SignInPage() {
           });
 
           dispatch(setPage(true));
-          router.replace("/place-order");
+          router.replace(afterSocialSignInPath(loginRes?.data)); // new account: optional friend's code step first
         } else if (loginRes?.statusCode === 400 && loginRes?.data?.missingFields) {
           // Missing required fields - show error with missing fields
           const missingFieldsList = loginRes?.data?.missingFields?.join(", ") || "required information";
@@ -1256,7 +1259,7 @@ export default function SignInPage() {
           });
 
           dispatch(setPage(true));
-          router.replace("/place-order");
+          router.replace(afterSocialSignInPath(checkUserData?.data)); // new account: optional friend's code step first
           setGoogleAuthLoader(false);
           return;
         } else if (isSocialSignInRefused(checkUserData)) {
@@ -1386,7 +1389,7 @@ export default function SignInPage() {
         });
 
         dispatch(setPage(true));
-        router.replace("/place-order");
+        router.replace(afterSocialSignInPath(loginData?.data)); // new account: optional friend's code step first
       } else if (isSocialSignInRefused(loginData)) {
         // Not verified (401: e.g. expired sign-in), email of another account type (409) or
         // verification unavailable (503): show why; the sign-up form would not help.
@@ -1608,7 +1611,7 @@ export default function SignInPage() {
           });
 
           dispatch(setPage(true));
-          router.replace("/place-order");
+          router.replace(afterSocialSignInPath(checkUserData?.data)); // new account: optional friend's code step first
           setFacebookAuthLoader(false);
           return;
         } else if (isSocialSignInRefused(checkUserData)) {
@@ -1719,7 +1722,7 @@ export default function SignInPage() {
         });
 
         dispatch(setPage(true));
-        router.replace("/place-order");
+        router.replace(afterSocialSignInPath(loginData?.data)); // new account: optional friend's code step first
       } else if (isSocialSignInRefused(loginData)) {
         // Not verified (401: e.g. expired sign-in), email of another account type (409) or
         // verification unavailable (503): show why; the sign-up form would not help.
@@ -1937,7 +1940,7 @@ export default function SignInPage() {
           });
 
           dispatch(setPage(true));
-          router.replace("/place-order");
+          router.replace(afterSocialSignInPath(checkUserData?.data)); // new account: optional friend's code step first
           setAppleAuthLoader(false);
           return;
         } else if (isSocialSignInRefused(checkUserData)) {
@@ -2053,7 +2056,7 @@ export default function SignInPage() {
         });
 
         dispatch(setPage(true));
-        router.replace("/place-order");
+        router.replace(afterSocialSignInPath(loginData?.data)); // new account: optional friend's code step first
       } else if (isSocialSignInRefused(loginData)) {
         // Not verified (401: e.g. expired sign-in), email of another account type (409) or
         // verification unavailable (503): show why; the sign-up form would not help.
@@ -2364,18 +2367,22 @@ export default function SignInPage() {
                   />
                 </>
               ) : null}
-              <InputHeroUi
-                type="text"
-                label="Referral code (optional)"
-                name="referralCode"
-                value={referralCode}
-                onChange={(e) => {
-                  setReferralCode(e.target.value.toUpperCase());
-                  if (referralError) setReferralError("");
-                }}
-                isInvalid={Boolean(referralError)}
-                errorMessage={referralError}
-              />
+              {/* Email sign-up only: a new Google / Apple / Facebook account is asked after
+                  sign-in (/friend-code). A code from an invite link is still sent with it. */}
+              {!isSocialSignUp ? (
+                <InputHeroUi
+                  type="text"
+                  label="Referral code (optional)"
+                  name="referralCode"
+                  value={referralCode}
+                  onChange={(e) => {
+                    setReferralCode(e.target.value.toUpperCase());
+                    if (referralError) setReferralError("");
+                  }}
+                  isInvalid={Boolean(referralError)}
+                  errorMessage={referralError}
+                />
+              ) : null}
               <ButtonYouth70018 text="Create account" onClick={handleAddUser} />
               {legalFine}
             </div>

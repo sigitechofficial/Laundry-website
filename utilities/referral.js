@@ -201,3 +201,52 @@ export function referralSignInNotice(referral) {
     keepStoredCode: referral.reasonCode === "REFERRAL_EXISTING_ACCOUNT",
   };
 }
+
+/*
+ * After a Google / Apple / Facebook sign-in that made a new account with no friend's code
+ * yet, the backend answers data.referralPrompt (services/referrals/referralService.js
+ * signInPrompt). The site then shows the optional "Got a friend's code?" step
+ * (src/app/(auth)/friend-code) before going on to book.
+ */
+const PROMPT_KEY = "jdcReferralPrompt";
+
+/** Where to go after a social sign-in: the code step when the server asks for it, else booking. */
+export function afterSocialSignInPath(data) {
+  const prompt = data && typeof data === "object" ? data.referralPrompt : null;
+  if (!prompt || typeof prompt !== "object") return "/place-order";
+  const offer = typeof prompt.friendOffer === "string" ? prompt.friendOffer.trim() : "";
+  try {
+    sessionStorage.setItem(PROMPT_KEY, JSON.stringify({ friendOffer: offer || null }));
+  } catch {
+    return "/place-order"; // no storage: the step could not tell it was asked for
+  }
+  return "/friend-code";
+}
+
+/** The stored prompt, or null when the code step was not asked for (opened by hand, used up). */
+export function readReferralPrompt() {
+  try {
+    const raw = sessionStorage.getItem(PROMPT_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    return value && typeof value === "object" ? { friendOffer: typeof value.friendOffer === "string" ? value.friendOffer : null } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearReferralPrompt() {
+  try {
+    sessionStorage.removeItem(PROMPT_KEY);
+  } catch {
+    // nothing stored
+  }
+}
+
+/** The line under "Got a friend's code?". */
+export function friendCodeIntro(friendOffer) {
+  const offer = typeof friendOffer === "string" ? friendOffer.trim() : "";
+  return offer
+    ? `If a friend invited you, enter their code to get ${offer}.`
+    : "If a friend invited you, enter their code to get money off your first order.";
+}

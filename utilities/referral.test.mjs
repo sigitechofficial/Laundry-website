@@ -119,3 +119,40 @@ test("Google / Apple sign-in: what to tell about the friend's code", async () =>
 
   assert.match(bad(undefined, "").description, /^This referral code could not be added\./);
 });
+
+test("afterSocialSignInPath: code step only when the server asks", async () => {
+  const { afterSocialSignInPath, readReferralPrompt, clearReferralPrompt, friendCodeIntro } = await import("./referral.js");
+  const store = new Map();
+  globalThis.sessionStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    assert.equal(afterSocialSignInPath(undefined), "/place-order");
+    assert.equal(afterSocialSignInPath({ userId: "9" }), "/place-order");
+    assert.equal(afterSocialSignInPath({ referralPrompt: true }), "/place-order", "not an object");
+    assert.equal(readReferralPrompt(), null);
+
+    assert.equal(afterSocialSignInPath({ referralPrompt: { friendOffer: " £10 off your first order " } }), "/friend-code");
+    assert.deepEqual(readReferralPrompt(), { friendOffer: "£10 off your first order" });
+    assert.equal(friendCodeIntro(readReferralPrompt().friendOffer), "If a friend invited you, enter their code to get £10 off your first order.");
+
+    assert.equal(afterSocialSignInPath({ referralPrompt: { friendOffer: null } }), "/friend-code");
+    assert.deepEqual(readReferralPrompt(), { friendOffer: null });
+    assert.equal(friendCodeIntro(null), "If a friend invited you, enter their code to get money off your first order.");
+    assert.equal(friendCodeIntro("  "), "If a friend invited you, enter their code to get money off your first order.");
+
+    clearReferralPrompt();
+    assert.equal(readReferralPrompt(), null, "used up");
+
+    store.set("jdcReferralPrompt", "{not json");
+    assert.equal(readReferralPrompt(), null, "broken value");
+
+    globalThis.sessionStorage = { setItem() { throw new Error("blocked"); }, getItem() { throw new Error("blocked"); }, removeItem() {} };
+    assert.equal(afterSocialSignInPath({ referralPrompt: {} }), "/place-order", "no storage: go on to booking");
+    assert.equal(readReferralPrompt(), null);
+  } finally {
+    delete globalThis.sessionStorage;
+  }
+});

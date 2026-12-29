@@ -13,61 +13,55 @@ import { formatPrice } from "../../utilities/formatPrice";
 import { filterCategories } from "./pricingModel";
 import { usePricingData } from "./usePricingData";
 import EstimateAddOns from "./EstimateAddOns";
-import { addOnsForItem, lineTotal, setAddOn, trimAddOns } from "../../utilities/estimateAddons";
+import { addOnsForItem, addPiece, itemQty, itemTotal, lineTotal, saveLines, setLineQty } from "../../utilities/estimateAddons";
 import { IC, PricingFaq, SHIMMER, StatusCard, serviceHref } from "./PricingListView";
 
 /** + / - buttons of the item stepper (formerly .add and .stepper button). */
 const STEP_BTN =
   "w-[38px] h-[38px] flex-none inline-flex items-center justify-center border-[1.5px] border-jdc-line rounded-[12px] bg-jdc-white text-jdc-navy text-[20px] font-semibold leading-none cursor-pointer [transition:border-color_0.15s,background_0.15s] hover:border-jdc-blue hover:bg-jdc-blue-tint";
 
-/** Estimate lines, keyed `${serviceId}:${itemId}`. Kept across service tabs. */
+/** Items of the estimate with their lines, keyed `${serviceId}:${itemId}`. Kept across service tabs. */
 function useEstimate() {
-  const [lines, setLines] = useState({});
+  const [items, setItems] = useState({});
 
-  const change = (service, category, item, delta) =>
-    setLines((prev) => {
+  /** `next` gets the item's lines and returns the new ones; none left: the item goes. */
+  const setLines = (service, category, item, next) =>
+    setItems((prev) => {
       const key = `${service.id}:${item.id}`;
-      const qty = (prev[key]?.qty ?? 0) + delta;
-      const next = { ...prev };
-      if (qty <= 0) delete next[key];
-      else
-        next[key] = {
-          key,
-          qty,
-          name: item.name,
-          price: item.price ?? 0,
-          serviceName: service.name,
-          categoryName: category.name,
-          serviceId: service.id,
-          itemId: item.id,
-          addOns: trimAddOns(prev[key]?.addOns, qty),
-        };
-      return next;
+      const lines = next(prev[key]?.lines ?? []);
+      const { [key]: _gone, ...rest } = prev;
+      if (!lines.length) return rest;
+      const entry = {
+        key,
+        lines,
+        name: item.name,
+        price: item.price ?? 0,
+        serviceName: service.name,
+        categoryName: category.name,
+        serviceId: service.id,
+        itemId: item.id,
+      };
+      return { ...prev, [key]: entry };
     });
 
-  const setLineAddOn = (key, addOn, pieces) =>
-    setLines((prev) =>
-      prev[key] ? { ...prev, [key]: { ...prev[key], addOns: setAddOn(prev[key].addOns, addOn, pieces, prev[key].qty) } } : prev
-    );
-
-  const remove = (key) =>
-    setLines((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
+  const removeLine = (key, lineId) =>
+    setItems((prev) => {
+      const lines = setLineQty(prev[key]?.lines ?? [], lineId, 0);
+      const { [key]: item, ...rest } = prev;
+      return item && lines.length ? { ...prev, [key]: { ...item, lines } } : rest;
     });
 
-  const list = Object.values(lines);
-  const count = list.reduce((n, l) => n + l.qty, 0);
-  const total = list.reduce((n, l) => n + lineTotal(l), 0);
-  return { lines, list, count, total, change, setLineAddOn, remove, clear: () => setLines({}) };
+  const list = Object.values(items);
+  const count = list.reduce((n, i) => n + itemQty(i.lines), 0);
+  const total = list.reduce((n, i) => n + itemTotal(i), 0);
+  return { items, list, count, total, setLines, removeLine, clear: () => setItems({}) };
 }
 
 export default function PriceDetailView() {
   const params = useSearchParams();
   const { services, currency, addOns, isLoading, isError, refetch } = usePricingData();
   const estimate = useEstimate();
-  const [addOnsKey, setAddOnsKey] = useState(null); // estimate line whose add-ons are open
+  const [editing, setEditing] = useState(null); // { service, category, item, name, lines, lineId } whose add-ons are open
   const [query, setQuery] = useState("");
   const searchId = useId();
   const tabsRef = useRef(null);
@@ -98,7 +92,6 @@ export default function PriceDetailView() {
     const owner = services.find((s) => s.id === serviceId);
     return addOnsForItem(addOns, itemId, owner ? owner.categories.flatMap((c) => c.items.map((i) => i.id)) : []);
   };
-  const addOnsLine = addOnsKey ? estimate.lines[addOnsKey] : null;
 
   return (
     <PageShell header="solid">
@@ -200,39 +193,17 @@ export default function PriceDetailView() {
                           <p className="m-[8px_0_0] p-[18px] rounded-[14px] bg-jdc-mist text-[14.5px] text-jdc-muted">{cat.description || "Price on request."}</p>
                         ) : (
                           <ul className="list-none m-0 p-0 grid gap-2">
-                            {cat.items.map((item) => {
-                              const lineKey = `${service.id}:${item.id}`;
-                              const qty = estimate.lines[lineKey]?.qty ?? 0;
-                              const picked = Object.keys(estimate.lines[lineKey]?.addOns ?? {}).length;
-                              return (
-                                <li key={item.id} className={cx(
-                                    "flex items-center gap-4 min-h-[60px] pt-[10px] pr-3 pb-[10px] pl-[18px] border border-jdc-line rounded-[14px] bg-jdc-white [transition:border-color_0.15s] max-[720px]:p-[8px_8px_8px_14px] max-[720px]:gap-[10px]",
-                                    qty > 0 && "border-jdc-blue"
-                                  )}>
-                                  <span className="flex-1 min-w-0 text-[15.5px] font-semibold text-jdc-navy max-[720px]:text-[14.5px]">
-                                    {item.name}
-                                    {qty > 0 && offeredOn(service.id, item.id).length ? (
-                                      <button
-                                        type="button"
-                                        className="mt-1 block cursor-pointer border-0 bg-transparent p-0 text-[13px] font-bold text-jdc-blue underline underline-offset-[3px]"
-                                        onClick={() => setAddOnsKey(lineKey)}
-                                      >
-                                        {picked ? `Edit add-ons (${picked})` : "Add add-ons"}
-                                      </button>
-                                    ) : null}
-                                  </span>
-                                  <b className="flex-none text-[15px] text-jdc-navy whitespace-nowrap">{item.price !== null ? price(item.price) : (item.priceNote ?? "On request")}</b>
-                                  {item.price !== null ? (
-                                    <Stepper
-                                      qty={qty}
-                                      label={item.name}
-                                      onAdd={() => estimate.change(service, cat, item, 1)}
-                                      onRemove={() => estimate.change(service, cat, item, -1)}
-                                    />
-                                  ) : null}
-                                </li>
-                              );
-                            })}
+                            {cat.items.map((item) => (
+                              <ItemCards
+                                key={item.id}
+                                item={item}
+                                lines={estimate.items[`${service.id}:${item.id}`]?.lines ?? []}
+                                price={price}
+                                hasAddOns={item.price !== null && offeredOn(service.id, item.id).length > 0}
+                                onLines={(next) => estimate.setLines(service, cat, item, next)}
+                                onAddOns={(lines, lineId) => setEditing({ service, category: cat, item, name: item.name, lines, lineId })}
+                              />
+                            ))}
                           </ul>
                         )}
                       </section>
@@ -264,24 +235,24 @@ export default function PriceDetailView() {
                       ) : (
                         <>
                           <ul className="list-none m-0 p-0 grid gap-[10px] max-h-[260px] overflow-y-auto">
-                            {estimate.list.map((l) => (
-                              <li key={l.key} className="flex items-start gap-[10px] text-[14px] text-jdc-text">
+                            {estimate.list.flatMap((i) => i.lines.filter((l) => l.qty > 0).map((l) => (
+                              <li key={l.id} className="flex items-start gap-[10px] text-[14px] text-jdc-text">
                                 <span className="flex-1 min-w-0">
-                                  {l.qty} × {l.name}
-                                  <small className="block text-[12px] text-jdc-muted">{l.serviceName}</small>
-                                  {Object.entries(l.addOns).map(([id, a]) => (
-                                    <small key={id} className="block text-[12px] text-jdc-muted">+ {a.qty} × {a.name}</small>
+                                  {l.qty} × {i.name}
+                                  <small className="block text-[12px] text-jdc-muted">{i.serviceName}</small>
+                                  {l.addOns.map((a) => (
+                                    <small key={a.id} className="block text-[12px] text-jdc-muted">+ {a.qty} × {a.name}</small>
                                   ))}
                                 </span>
-                                <b className="flex-none text-jdc-navy">{price(lineTotal(l))}</b>
+                                <b className="flex-none text-jdc-navy">{price(lineTotal(l, i.price))}</b>
                                 <button
                                   type="button"
                                   className="flex-none w-6 h-6 inline-flex items-center justify-center [border:0] rounded-[50%] bg-jdc-mist text-jdc-muted cursor-pointer hover:bg-jdc-danger-tint hover:text-jdc-danger"
-                                  onClick={() => estimate.remove(l.key)} aria-label={`Remove ${l.name}`}>
+                                  onClick={() => estimate.removeLine(i.key, l.id)} aria-label={`Remove ${i.name}`}>
                                   <Icon name="close" size={12} />
                                 </button>
                               </li>
-                            ))}
+                            )))}
                           </ul>
                           <div className="flex justify-between items-baseline mt-3 pt-3 border-t [border-top-style:dashed] border-t-jdc-line font-bold text-jdc-navy">
                             <span>Estimated total</span>
@@ -314,13 +285,90 @@ export default function PriceDetailView() {
 
       <PricingFaq />
       <EstimateAddOns
-        line={addOnsLine}
-        addOns={addOnsLine ? offeredOn(addOnsLine.serviceId, addOnsLine.itemId) : []}
+        edit={editing}
+        addOns={editing ? offeredOn(editing.service.id, editing.item.id) : []}
         price={price}
-        onSet={(addOn, pieces) => estimate.setLineAddOn(addOnsKey, addOn, pieces)}
-        onClose={() => setAddOnsKey(null)}
+        onSave={(draft) => {
+          estimate.setLines(editing.service, editing.category, editing.item, () => saveLines(draft));
+          setEditing(null);
+        }}
+        onClose={() => setEditing(null)}
       />
     </PageShell>
+  );
+}
+
+/**
+ * One card per item; once add-ons split it into lines, one card per line: first the one
+ * without add-ons, for further pieces, then those with, as in the customer app.
+ */
+function ItemCards({ item, lines, price, hasAddOns, onLines, onAddOns }) {
+  if (lines.length < 2) {
+    const line = lines[0];
+    return (
+      <ItemCard
+        item={item}
+        line={line}
+        price={price}
+        onAdd={() => onLines(addPiece)}
+        onRemove={() => onLines((all) => setLineQty(all, line.id, line.qty - 1))}
+        onAddOns={hasAddOns ? () => onAddOns(lines) : null}
+      />
+    );
+  }
+  const plain = lines.findLast((l) => !l.addOns.length);
+  return [plain, ...lines.filter((l) => l !== plain)].filter(Boolean).map((line) => (
+    <ItemCard
+      key={line.id}
+      item={item}
+      line={line}
+      lineNo={line.addOns.length ? lines.indexOf(line) + 1 : null}
+      price={price}
+      onAdd={() => onLines((all) => setLineQty(all, line.id, line.qty + 1))}
+      onRemove={() => onLines((all) => setLineQty(all, line.id, line.qty - 1))}
+      onAddOns={hasAddOns ? () => onAddOns(lines, line.id) : null}
+    />
+  ));
+}
+
+function ItemCard({ item, line, lineNo, price, onAdd, onRemove, onAddOns }) {
+  const qty = line?.qty ?? 0;
+  const addOns = line?.addOns ?? [];
+  return (
+    <li
+      className={cx(
+        "flex flex-wrap items-center gap-x-4 gap-y-2 min-h-[60px] pt-[10px] pr-3 pb-[10px] pl-[18px] border border-jdc-line rounded-[14px] bg-jdc-white [transition:border-color_0.15s] max-[720px]:p-[10px_10px_10px_14px] max-[720px]:gap-x-[10px]",
+        qty > 0 && "border-jdc-blue",
+        lineNo && "border-l-[5px] pl-[14px] max-[720px]:pl-[10px]"
+      )}
+    >
+      <span className="flex-1 min-w-0 text-[15.5px] font-semibold text-jdc-navy max-[720px]:text-[14.5px]">
+        {item.name}{" "}
+        {lineNo ? <span className="inline-block rounded-[7px] bg-jdc-blue-tint px-[7px] text-[12px] font-bold leading-[20px] text-jdc-blue">Line {lineNo}</span> : null}
+        {qty > 0 ? <small className="block text-[13px] font-medium text-jdc-muted">{price(item.price)} × {qty}</small> : null}
+      </span>
+      <b className="flex-none text-[15px] text-jdc-navy whitespace-nowrap">
+        {item.price === null ? (item.priceNote ?? "On request") : price(qty > 0 ? lineTotal(line, item.price) : item.price)}
+      </b>
+      {item.price !== null ? <Stepper qty={qty} label={item.name} onAdd={onAdd} onRemove={onRemove} /> : null}
+      {onAddOns && (qty > 0 || lineNo) ? (
+        <span className="flex basis-full flex-wrap items-center gap-[6px]">
+          {addOns.map((a) => (
+            <span key={a.id} className="rounded-jdc-pill bg-jdc-blue-tint px-[10px] py-[4px] text-[13px] font-semibold leading-[1.4] text-jdc-blue">
+              {a.name} × {a.qty}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="cursor-pointer rounded-jdc-pill border border-jdc-line bg-jdc-white px-[12px] py-[4px] text-[13px] font-semibold leading-[1.4] text-jdc-navy hover:border-jdc-blue hover:text-jdc-blue"
+            onClick={onAddOns}
+            aria-label={`${addOns.length ? "Edit" : "Add"} add-ons, ${item.name}${lineNo ? `, line ${lineNo}` : ""}`}
+          >
+            {addOns.length ? `Edit add-ons (${addOns.length})` : "+ Add-ons"}
+          </button>
+        </span>
+      ) : null}
+    </li>
   );
 }
 

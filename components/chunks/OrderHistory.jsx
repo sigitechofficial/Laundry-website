@@ -302,7 +302,7 @@ export default function OrderHistory() {
     if (statusId === BOOKING_STATUS_PROCESSING) {
       return {
         canCancel: false,
-        reason: "Items are currently being processed at the facility",
+        reason: "Your items are already being cleaned, so this order can no longer be cancelled.",
       };
     }
 
@@ -1908,7 +1908,9 @@ export default function OrderHistory() {
     const bookingStatusId = Number(booking?.bookingStatusId ?? booking?.bookingStatus?.id);
     const actionType = booking?.actionRequired?.type;
     const rescheduleType =
-      actionType === "delivery" || bookingStatusId === BOOKING_STATUS_DELIVERY_FAILED
+      actionType === "delivery" ||
+      booking?.rescheduleSummary?.deliveryOnly === true ||
+      bookingStatusId === BOOKING_STATUS_DELIVERY_FAILED
         ? "delivery"
         : "full";
 
@@ -1917,6 +1919,11 @@ export default function OrderHistory() {
       rescheduleData: {
         isReschedule: true,
         rescheduleType,
+        fee:
+          Number(booking?.rescheduleSummary?.feePreview?.rescheduleCharge) > 0
+            ? `${bookingCurrencySymbolOf(booking) || "£"}${Number(booking.rescheduleSummary.feePreview.rescheduleCharge).toFixed(2)}`
+            : null,
+        earliestDeliveryDate: booking?.rescheduleSummary?.earliestDeliveryDate || null,
         bookingId: Number(booking?.id),
         reasonText: "My plans changed",
         services: rescheduleServices,
@@ -2622,20 +2629,31 @@ export default function OrderHistory() {
                   onManageOrderModalClose();
                   handleScheduleAgain();
                 }}
-                text="Reschedule"
+                text={
+                  bookingDtails?.data?.rescheduleSummary?.deliveryOnly
+                    ? "Change delivery time"
+                    : "Reschedule"
+                }
                 bg="bg-theme-blue"
                 color="text-white"
               />
-              <PurpleButton
-                onClick={() => {
-                  onManageOrderModalClose();
-                  handleCancelClick();
-                }}
-                text={isCheckingCancellation ? "Checking..." : "Cancel Order"}
-                bg="bg-red-500"
-                color="text-white"
-                disabled={isCheckingCancellation}
-              />
+              {resolveBookingStatusId(bookingDtails?.data) === BOOKING_STATUS_PROCESSING ? (
+                <p className="font-sf text-sm text-gray-500 text-center">
+                  {bookingDtails?.data?.cancellationSummary?.cancelBlockedReason ||
+                    "Your items are already being cleaned, so this order can no longer be cancelled."}
+                </p>
+              ) : (
+                <PurpleButton
+                  onClick={() => {
+                    onManageOrderModalClose();
+                    handleCancelClick();
+                  }}
+                  text={isCheckingCancellation ? "Checking..." : "Cancel Order"}
+                  bg="bg-red-500"
+                  color="text-white"
+                  disabled={isCheckingCancellation}
+                />
+              )}
             </div>
           </div>
         </div>

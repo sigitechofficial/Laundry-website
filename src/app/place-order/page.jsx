@@ -91,6 +91,10 @@ function SlotTimezoneBanner({ operational, clientLocal }) {
   );
 }
 
+// An order's own time is "11:00:00", a slot's is "11:00": the same time.
+const sameSlotStart = (slotStart, time) =>
+  Boolean(slotStart && time) && String(slotStart).slice(0, 5) === String(time).slice(0, 5);
+
 export default function PlaceOrderPage() {
   const router = useRouter();
   const orderData = useSelector((state) => state.cart.orderData);
@@ -284,10 +288,15 @@ export default function PlaceOrderPage() {
     addressType: "dropOff",
   });
 
+  // Only the delivery can move: the server says from which day the items are ready.
+  const earliestRescheduleDelivery = isDeliveryOnlyReschedule
+    ? orderData?.rescheduleData?.earliestDeliveryDate || ""
+    : "";
   const minDeliveryForCart = useMemo(() => {
+    if (earliestRescheduleDelivery) return earliestRescheduleDelivery;
     if (!collectionData?.collectionDate) return "";
     return getMinDeliveryDate(collectionData.collectionDate, cartMaxTurnaroundDays);
-  }, [collectionData?.collectionDate, cartMaxTurnaroundDays]);
+  }, [collectionData?.collectionDate, cartMaxTurnaroundDays, earliestRescheduleDelivery]);
 
   const loadDeliverySlotsForCountry = async (countryId, fromDate) => {
     const delData = await fetchBookingSlots({
@@ -325,7 +334,10 @@ export default function PlaceOrderPage() {
       const firstSlot = firstDay?.timeSlots?.[0];
       if (firstDay && firstSlot) {
         let resolvedCollectionDate = firstDay.date;
-        if (preserveSchedule && collectionData?.collectionDate) {
+        if (isDeliveryOnlyReschedule && collectionData?.collectionDate) {
+          // Already collected: the collection stays the day it happened.
+          resolvedCollectionDate = collectionData.collectionDate;
+        } else if (preserveSchedule && collectionData?.collectionDate) {
           const matchedCollectionDay = colData.days?.find(
             (d) => d.date === collectionData.collectionDate
           );
@@ -335,6 +347,14 @@ export default function PlaceOrderPage() {
         }
 
         setCollectionData((prev) => {
+          if (isDeliveryOnlyReschedule && prev.collectionDate) {
+            return {
+              ...prev,
+              operationalTimeZone: colData.operational?.ianaTimeZone,
+              timeZone: colData.operational?.ianaTimeZone,
+              clientTimeZone,
+            };
+          }
           let day = firstDay;
           let slot = firstSlot;
           if (preserveSchedule && prev.collectionDate) {
@@ -345,7 +365,7 @@ export default function PlaceOrderPage() {
               day = matchedDay;
               slot =
                 matchedDay.timeSlots.find(
-                  (s) => s.start === prev.collectionTimeFrom
+                  (s) => sameSlotStart(s.start, prev.collectionTimeFrom)
                 ) || matchedDay.timeSlots[0];
             }
           }
@@ -362,6 +382,7 @@ export default function PlaceOrderPage() {
         });
 
         const minDel =
+          earliestRescheduleDelivery ||
           getMinDeliveryDate(resolvedCollectionDate, cartMaxTurnaroundDays) ||
           resolvedCollectionDate;
         const delData = await loadDeliverySlotsForCountry(zone.countryId, minDel);
@@ -381,7 +402,7 @@ export default function PlaceOrderPage() {
               day = matchedDay;
               slot =
                 matchedDay.timeSlots.find(
-                  (s) => s.start === prev.deliveryTimeFrom
+                  (s) => sameSlotStart(s.start, prev.deliveryTimeFrom)
                 ) || matchedDay.timeSlots[0];
             }
           }
@@ -452,7 +473,7 @@ export default function PlaceOrderPage() {
             delData.days?.[0];
           if (!day?.timeSlots?.length) return prev;
           const slot =
-            day.timeSlots.find((s) => s.start === prev.deliveryTimeFrom) ||
+            day.timeSlots.find((s) => sameSlotStart(s.start, prev.deliveryTimeFrom)) ||
             day.timeSlots[0];
           return {
             ...prev,
@@ -1285,7 +1306,9 @@ export default function PlaceOrderPage() {
                 <h1 className="m-0 font-display text-[34px] font-bold leading-[1.15] tracking-[-0.02em] text-jdc-navy [@media(min-width:901px)_and_(max-height:860px)]:text-[28px] max-[720px]:text-[28px]">{isRescheduleFlow ? "Reschedule your booking" : "Book your pickup"}</h1>
               </div>
               <p className="mx-0 mb-0 mt-2 text-[16.5px] text-jdc-muted [@media(min-width:901px)_and_(max-height:860px)]:mt-1 [@media(min-width:901px)_and_(max-height:860px)]:text-[15px] max-[720px]:text-[15.5px]">
-                {isRescheduleFlow
+                {isDeliveryOnlyReschedule
+                  ? "Your laundry has already been collected, so only the delivery time can change."
+                  : isRescheduleFlow
                   ? "Choose new collection and delivery windows."
                   : "Tell us where to come and when suits you."}
               </p>
@@ -1460,6 +1483,11 @@ export default function PlaceOrderPage() {
                 {photoMessage ? (
                   <p className="m-0 mt-3 rounded-xl bg-jdc-blue-tint px-4 py-3 text-[13.5px] leading-[1.5] text-jdc-navy" role="status">
                     {photoMessage}
+                  </p>
+                ) : null}
+                {isRescheduleFlow && orderData?.rescheduleData?.fee ? (
+                  <p className="m-0 mt-3 rounded-xl bg-jdc-blue-tint px-4 py-3 text-[13.5px] leading-[1.5] text-jdc-navy" role="status">
+                    Rescheduling this order now adds a fee of {orderData.rescheduleData.fee}.
                   </p>
                 ) : null}
 

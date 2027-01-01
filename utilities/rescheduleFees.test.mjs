@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chosenRescheduleFee, collectionMoved, driverOutText, onlyDeliveryCanMove, rescheduleFeeData } from "./rescheduleFees.js";
+import { sameSlotStart } from "./ConversionFunction.js";
 
 const fee = (rescheduleCharge) => ({ rescheduleCharge, currency: "GBP" });
 
@@ -32,4 +33,12 @@ test("the same slot, whatever way the seconds are written", () => {
   assert.equal(collectionMoved(booked, { date: "2027-01-05", from: "09:00" }), false);
   assert.equal(collectionMoved(booked, { date: "2027-01-05", from: "10:00" }), true);
   assert.equal(collectionMoved(booked, { date: "2027-01-06", from: "09:00" }), true);
+});
+
+test("the booked slot is found in the slot list, so opening the page changes nothing", () => {
+  assert.equal(sameSlotStart("8:00 AM", "08:00:00"), true);
+  assert.equal(sameSlotStart("1:00 PM", "13:00"), true);
+  assert.equal(sameSlotStart("12:00 PM", "12:00:00"), true);
+  assert.equal(sameSlotStart("7:00 AM", "08:00:00"), false);
+  assert.equal(sameSlotStart("8:00 AM", ""), false);
 });

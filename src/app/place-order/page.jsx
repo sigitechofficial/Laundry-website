@@ -29,7 +29,7 @@ import {
   useRescheduleBookingMutation,
   api,
 } from "../store/services/api";
-import { to24Hour } from "../../../utilities/ConversionFunction";
+import { sameSlotStart, to24Hour } from "../../../utilities/ConversionFunction";
 import { chosenRescheduleFee, collectionMoved, driverOutText } from "../../../utilities/rescheduleFees";
 import { getFailedAttemptBookings } from "../../../utilities/bookingAttemptStatus";
 import {
@@ -91,10 +91,6 @@ function SlotTimezoneBanner({ operational, clientLocal }) {
     </div>
   );
 }
-
-// An order's own time is "11:00:00", a slot's is "11:00": the same time.
-const sameSlotStart = (slotStart, time) =>
-  Boolean(slotStart && time) && String(slotStart).slice(0, 5) === String(time).slice(0, 5);
 
 export default function PlaceOrderPage() {
   const router = useRouter();

@@ -22,6 +22,11 @@ export function to24Hour(timeStr) {
   return `${hours.toString().padStart(2, "0")}:${minutes}`;
 }
 
+/** The same start time, however it is written: slots say "8:00 AM", an order says "08:00:00". */
+export function sameSlotStart(a, b) {
+  return Boolean(a && b) && to24Hour(String(a)) === to24Hour(String(b));
+}
+
 /**
  * Converts a 24-hour time string (e.g. "13:00:00" or "13:00") to 12-hour AM/PM format.
  * @param {string} timeStr - Time in 24h format (HH:mm or HH:mm:ss)

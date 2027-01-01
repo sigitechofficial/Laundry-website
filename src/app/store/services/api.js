@@ -302,6 +302,7 @@ export const api = createApi({
           method: "GET",
         };
       },
+      providesTags: ['Orders'], // a reschedule or cancellation changes the details too
     }),
     trackOrder: builder.query({
       query: (arg) => {

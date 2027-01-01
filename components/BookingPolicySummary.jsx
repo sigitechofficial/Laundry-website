@@ -393,7 +393,9 @@ export default function BookingPolicySummary({
   storagePolicy,
   currencySymbol = "£",
 }) {
-  const rescheduleFee = rescheduleSummary?.canReschedule ? rescheduleSummary.feePreview : null;
+  const rescheduleFee = rescheduleSummary?.canReschedule
+    ? rescheduleSummary.moveCollection?.feePreview || rescheduleSummary.feePreview
+    : null;
   const feesOnOrder = Number(rescheduleSummary?.feesOnOrder) || 0;
   const money = (v) => `${currencySymbol}${(Number(v) || 0).toFixed(2)}`;
   const hasContent =

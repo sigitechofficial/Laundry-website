@@ -30,6 +30,7 @@ import {
   api,
 } from "../store/services/api";
 import { to24Hour } from "../../../utilities/ConversionFunction";
+import { chosenRescheduleFee, collectionMoved, driverOutText } from "../../../utilities/rescheduleFees";
 import { getFailedAttemptBookings } from "../../../utilities/bookingAttemptStatus";
 import {
   buildDeliveryUpdateForMinDate,
@@ -104,6 +105,8 @@ export default function PlaceOrderPage() {
   });
   const isRescheduleFlow = Boolean(orderData?.rescheduleData?.isReschedule);
   const isDeliveryOnlyReschedule = isRescheduleFlow && orderData?.rescheduleData?.rescheduleType === "delivery";
+  // The driver is on the way to collect: that slot stays until the customer picks another one.
+  const isDriverOutToCollect = isRescheduleFlow && orderData?.rescheduleData?.driverOut?.leg === "pickup";
   const dispatch = useDispatch();
   const [rescheduleBooking, { isLoading: isRescheduling }] =
     useRescheduleBookingMutation();
@@ -334,8 +337,8 @@ export default function PlaceOrderPage() {
       const firstSlot = firstDay?.timeSlots?.[0];
       if (firstDay && firstSlot) {
         let resolvedCollectionDate = firstDay.date;
-        if (isDeliveryOnlyReschedule && collectionData?.collectionDate) {
-          // Already collected: the collection stays the day it happened.
+        if ((isDeliveryOnlyReschedule || isDriverOutToCollect) && collectionData?.collectionDate) {
+          // Already collected, or the driver is on the way: the collection stays as it is.
           resolvedCollectionDate = collectionData.collectionDate;
         } else if (preserveSchedule && collectionData?.collectionDate) {
           const matchedCollectionDay = colData.days?.find(
@@ -347,9 +350,12 @@ export default function PlaceOrderPage() {
         }
 
         setCollectionData((prev) => {
-          if (isDeliveryOnlyReschedule && prev.collectionDate) {
+          if ((isDeliveryOnlyReschedule || isDriverOutToCollect) && prev.collectionDate) {
             return {
               ...prev,
+              ...(isDriverOutToCollect && {
+                availableTimeSlots: colData.days?.find((d) => d.date === prev.collectionDate)?.timeSlots || [],
+              }),
               operationalTimeZone: colData.operational?.ianaTimeZone,
               timeZone: colData.operational?.ianaTimeZone,
               clientTimeZone,
@@ -1075,6 +1081,18 @@ export default function PlaceOrderPage() {
     router.push("/checkout/order");
   };
 
+  const rescheduleData = orderData?.rescheduleData;
+  const isCollectionMoved =
+    isRescheduleFlow &&
+    !isDeliveryOnlyReschedule &&
+    collectionMoved(rescheduleData?.bookedCollection, {
+      date: collectionData?.collectionDate,
+      from: to24Hour(collectionData?.collectionTimeFrom || ""),
+    });
+  const rescheduleFee = isRescheduleFlow ? chosenRescheduleFee(rescheduleData, isCollectionMoved) : null;
+  const goToRescheduledOrder = (bookingId) =>
+    router.replace(`/profile?tab=order-history&bookingId=${bookingId}`);
+
   const submitReschedule = async (timeZone) => {
     const payload = {
       bookingId: Number(orderData?.rescheduleData?.bookingId),
@@ -1088,7 +1106,12 @@ export default function PlaceOrderPage() {
       clientTimeZone,
       reasonText:
         orderData?.rescheduleData?.reasonText?.trim() || "My plans changed",
-      rescheduleType: orderData?.rescheduleData?.rescheduleType || "full",
+      rescheduleType:
+        isDriverOutToCollect && !isCollectionMoved
+          ? "delivery"
+          : rescheduleData?.rescheduleType || "full",
+      // The fee shown here: the server refuses if it went up meanwhile (the driver set off).
+      ...(rescheduleFee !== null && { expectedFee: rescheduleFee }),
     };
 
     try {
@@ -1100,9 +1123,7 @@ export default function PlaceOrderPage() {
           description: response?.message || "Booking rescheduled successfully.",
           color: "success",
         });
-        router.replace(
-          `/profile?tab=order-history&bookingId=${payload.bookingId}`
-        );
+        goToRescheduledOrder(payload.bookingId);
       } else {
         addToast({
           title: "Reschedule Booking",
@@ -1121,6 +1142,11 @@ export default function PlaceOrderPage() {
           "Failed to reschedule booking.",
         color: "danger",
       });
+      // The driver set off or arrived meanwhile: back to the order, which shows the new fee.
+      if (error?.status === 409) {
+        dispatch(clearCartData());
+        goToRescheduledOrder(payload.bookingId);
+      }
     }
   };
 
@@ -1306,7 +1332,9 @@ export default function PlaceOrderPage() {
                 <h1 className="m-0 font-display text-[34px] font-bold leading-[1.15] tracking-[-0.02em] text-jdc-navy [@media(min-width:901px)_and_(max-height:860px)]:text-[28px] max-[720px]:text-[28px]">{isRescheduleFlow ? "Reschedule your booking" : "Book your pickup"}</h1>
               </div>
               <p className="mx-0 mb-0 mt-2 text-[16.5px] text-jdc-muted [@media(min-width:901px)_and_(max-height:860px)]:mt-1 [@media(min-width:901px)_and_(max-height:860px)]:text-[15px] max-[720px]:text-[15.5px]">
-                {isDeliveryOnlyReschedule
+                {isRescheduleFlow && rescheduleData?.driverOut
+                  ? driverOutText(rescheduleData.driverOut)
+                  : isDeliveryOnlyReschedule
                   ? "Your laundry has already been collected, so only the delivery time can change."
                   : isRescheduleFlow
                   ? "Choose new collection and delivery windows."
@@ -1485,9 +1513,9 @@ export default function PlaceOrderPage() {
                     {photoMessage}
                   </p>
                 ) : null}
-                {isRescheduleFlow && orderData?.rescheduleData?.fee ? (
+                {rescheduleFee > 0 ? (
                   <p className="m-0 mt-3 rounded-xl bg-jdc-blue-tint px-4 py-3 text-[13.5px] leading-[1.5] text-jdc-navy" role="status">
-                    Rescheduling this order now adds a fee of {orderData.rescheduleData.fee}.
+                    Rescheduling this order now adds a fee of {rescheduleData.currencySymbol || "£"}{rescheduleFee.toFixed(2)}.
                   </p>
                 ) : null}
 

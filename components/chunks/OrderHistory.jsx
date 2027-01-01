@@ -1,4 +1,5 @@
 "use client";
+import { onlyDeliveryCanMove, rescheduleFeeData } from "../../utilities/rescheduleFees";
 import { DetailsSkeleton, OrderCardSkeleton } from "../ds/Skeleton";
 import EmptyState from "../ds/EmptyState";
 import { useStartBooking } from "../../utilities/useStartBooking";
@@ -1909,7 +1910,7 @@ export default function OrderHistory() {
     const actionType = booking?.actionRequired?.type;
     const rescheduleType =
       actionType === "delivery" ||
-      booking?.rescheduleSummary?.deliveryOnly === true ||
+      onlyDeliveryCanMove(booking?.rescheduleSummary) ||
       bookingStatusId === BOOKING_STATUS_DELIVERY_FAILED
         ? "delivery"
         : "full";
@@ -1919,10 +1920,12 @@ export default function OrderHistory() {
       rescheduleData: {
         isReschedule: true,
         rescheduleType,
-        fee:
-          Number(booking?.rescheduleSummary?.feePreview?.rescheduleCharge) > 0
-            ? `${bookingCurrencySymbolOf(booking) || "£"}${Number(booking.rescheduleSummary.feePreview.rescheduleCharge).toFixed(2)}`
-            : null,
+        ...rescheduleFeeData(booking?.rescheduleSummary),
+        currencySymbol: bookingCurrencySymbolOf(booking) || "£",
+        bookedCollection: {
+          date: normalizeDate(booking.collectionDate),
+          from: booking.collectionTimeFrom || "",
+        },
         earliestDeliveryDate: booking?.rescheduleSummary?.earliestDeliveryDate || null,
         bookingId: Number(booking?.id),
         reasonText: "My plans changed",
@@ -2630,7 +2633,7 @@ export default function OrderHistory() {
                   handleScheduleAgain();
                 }}
                 text={
-                  bookingDtails?.data?.rescheduleSummary?.deliveryOnly
+                  onlyDeliveryCanMove(bookingDtails?.data?.rescheduleSummary)
                     ? "Change delivery time"
                     : "Reschedule"
                 }

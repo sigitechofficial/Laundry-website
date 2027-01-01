@@ -286,15 +286,6 @@ export default function Payment() {
         ? `${formatPercent(cancellationConfig?.prePickupPercentage)} of order value`
         : null);
 
-    const pickupRescheduleFee =
-      formatMoney(
-        rescheduleConfig?.atPickupAbsoluteCurrency,
-        rescheduleConfig?.atPickupAbsoluteAmount
-      ) ||
-      (formatPercent(rescheduleConfig?.atPickupPercentage)
-        ? `${formatPercent(rescheduleConfig?.atPickupPercentage)}`
-        : null);
-
     const deliveryRescheduleFee =
       formatMoney(
         rescheduleConfig?.atDeliveryAbsoluteCurrency,
@@ -344,8 +335,10 @@ export default function Payment() {
         ? `Late cancellation fee: ${cancellationFee}.`
         : "Late cancellations may still be charged based on order status.",
       rescheduleLine1:
-        "Reschedule before dispatch to avoid additional charges.",
-      rescheduleLine2: `After dispatch, reschedule fee is ${pickupRescheduleFee || "policy-based"} at pickup and ${deliveryRescheduleFee || "policy-based"} at delivery.`,
+        "Changing the time is free until our driver sets off.",
+      rescheduleLine2: deliveryRescheduleFee
+        ? `Once the driver is on the way it costs ${deliveryRescheduleFee}.`
+        : "Once the driver is on the way a fee may apply.",
       noShowLine: noShowConfig?.useUnifiedFee
         ? `No-show fee: ${noShowFee || "policy-based"}${graceText ? ` after a ${graceText} grace period` : ""}.${storagePerDay ? ` Storage fee: ${storagePerDay} per day.` : ""}`
         : `No-show fee: pickup ${pickupNoShowFee || "policy-based"}, delivery ${deliveryNoShowFee || "policy-based"}${graceText ? `, with a ${graceText} grace period` : ""}.${storagePerDay ? ` Storage fee: ${storagePerDay} per day.` : ""}`,
